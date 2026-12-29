@@ -375,3 +375,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Cases: exact active membership POST allow; OWNER/ADMIN/EDITOR without membership deny; same-scope PATCH allow; cross-scope and NULL-to-scope detainee rebind deny; revoked membership deny; related-resource detainee rebind deny; missing target detainee deny.
 - Exact-head workflows queued at refresh; no PASS claim until CI completes.
 - PR #349 exact head `b71b1df8ef606f6b8a1a891e348c5be65f8d516b` now has 10/10 workflows PASS, including the P9.6 disposable PostgreSQL movement replay behavioral test.
+
+
+### Generic related-resource NULL rebind finding and remediation
+- Further review of PR #347 found that the related-resource PATCH guard only denied rebind when the persisted `detainee_id` was truthy. Legacy rows with NULL could therefore be assigned a detainee through a generic PATCH.
+- Commit `9c6c9e9d5a93741c474d55a2d8d3d256bc661eaa` updates the guard to reject all non-POST changes where persisted and requested detainee IDs differ, including NULL → detainee.
+- Commit `3c37965db5a7f6db6eb544aa95c1dff803c481b0` adds a behavioral test for the NULL → detainee denial.
+- Exact-head CI is pending. A prior Domain CI failure on head `4c167a141ffb6a96d2bc792d43012ce6c250a32a` was a test expectation mismatch for an unsupported generic `placements POST`; corrected on subsequent commit to expect `RESOURCE_ACTION_DENIED`. The failed head is not certified.
