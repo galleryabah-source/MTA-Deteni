@@ -84,9 +84,17 @@ async function run(query: PromiseLike<SupabaseResult>): Promise<unknown> {
   if (result.error) throwQueryFailure(result.error);
   return result.data;
 }
+async function hasActiveActor(client: MtaSupabaseReadClient, actorId: MtaActorId): Promise<boolean> {
+  assertUuid(actorId, "MTA_ACTOR_ID_INVALID");
+  const data = await run(client.from("mta_profiles").select("id")
+    .eq("id", actorId).eq("active", true).limit(1).maybeSingle());
+  return data !== null && data !== undefined;
+}
+
 async function hasActiveMembership(client: MtaSupabaseReadClient, actorId: MtaActorId, scopeId: MtaScopeId): Promise<boolean> {
   assertUuid(actorId, "MTA_ACTOR_ID_INVALID");
   assertUuid(scopeId, "MTA_SCOPE_ID_INVALID");
+  if (!(await hasActiveActor(client, actorId))) return false;
   const data = await run(client.from("mta_profile_scopes").select("scope_id")
     .eq("profile_id", actorId).eq("scope_id", scopeId).eq("active", true).limit(1).maybeSingle());
   return data !== null && data !== undefined;
@@ -153,6 +161,7 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
       return data == null ? null : mapProfile(data);
     },
     listActiveMemberships: async () => {
+      if (!(await hasActiveActor(client, actorId))) return [];
       const data = await run(client.from("mta_profile_scopes").select(MEMBERSHIP_COLUMNS)
         .eq("profile_id", actorId).eq("active", true).limit(MTA_READ_REPOSITORY_LIMITS.maxPageSize + 1));
       if (!Array.isArray(data)) throw new Error("MTA_READ_ROW_INVALID");
