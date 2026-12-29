@@ -442,3 +442,13 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Earlier exact-head evidence on the pre-fix stack: P9.6 Local PostgreSQL Reconciliation PASS, NID Concurrency PASS, Static Integration Gate PASS, Feature Verification PASS, P1 Runtime Observation PASS, Identity Resolution UI PASS. Domain CI was 290/291 because of the stale assertion; Cross-Device Hardening failed before browser execution because of the unsupported runner. These are superseded by the new exact-head run and must be re-evaluated.
 - Current integrated head at this note: `c0d3464df26126d1f95ee469032b823772da73b3`. Full exact-head CI is queued/in progress. No overall pass claim yet.
 - Governance unchanged: no merge, deployment, production DDL/DML, or production write. Migration Freeze TRUE; production writes OFF; AI OFF.
+
+
+### 16.2 Integrated multi-scope stack — exact-head CI complete (2026-12-29)
+- PR #357 exact head `c0d3464df26126d1f95ee469032b823772da73b3` completed all 12/12 configured workflow runs with conclusion SUCCESS: Domain CI, Static Integration Gate, Feature Verification, Identity Resolution UI, P9.6 Local PostgreSQL Reconciliation, NID Concurrency Certification, P9.13 Kernel Certification, P1 Runtime Observation, Device Regression, Cross-Device Hardening, End-to-End Journey Certification, and Production Readiness Gate.
+- Domain CI evidence: 291/291 JavaScript regression tests PASS; 667/667 TypeScript domain tests PASS; the new six multi-scope UI/API contract tests are included and PASS. The previous 290/291 failure was the stale Block create assertion and is corrected on this exact head.
+- Cross-Device Hardening completed 6/6 device profiles after pinning its runner to Ubuntu 24.04; the prior failure was browser installation on unsupported Ubuntu 26.04, before browser execution.
+- E2E completed application journey plus phone, tablet, desktop, and desktop-HD browser journeys, followed by certification PASS.
+- Important limitation: the Production Readiness Gate workflow's SUCCESS is controlled synthetic CI evidence only. It does not authorize production deployment or prove production readiness. The backup/restore API remains fail-closed under the separate P0 control until the immutable-audit recovery design is implemented and independently certified.
+- PR #357 remains Draft/HOLD for human combined review. Main branch still equals baseline `27e194071b0980135504f363fad2f4a10834e6a1`; no merge or production action occurred.
+- Governance unchanged: Migration Freeze TRUE; production writes OFF; AI OFF; synthetic-only verification boundary maintained.
