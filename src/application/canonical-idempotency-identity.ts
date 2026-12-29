@@ -34,10 +34,11 @@ function required(value: string, code: string): string {
 
 function canonicalize(value: unknown, seen: Set<object>): string {
   if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error("IDEMPOTENCY_REQUEST_NUMBER_INVALID");
-    return JSON.stringify(value);
+  if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
+    if (typeof value === "number" && !Number.isFinite(value)) throw new Error("IDEMPOTENCY_REQUEST_NUMBER_INVALID");
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== "string") throw new Error("IDEMPOTENCY_REQUEST_VALUE_UNSUPPORTED");
+    return serialized;
   }
   if (typeof value !== "object") {
     throw new Error("IDEMPOTENCY_REQUEST_VALUE_UNSUPPORTED");
