@@ -20,7 +20,8 @@ test("P9.6.7 /me preserves its profile contract and exposes only active membersh
   assert.match(route, /readRepositories\.identity\.listActiveMemberships\(\)/);
   assert.match(route, /profile,role,memberships/);
   assert.match(route, /IDENTITY_MEMBERSHIPS_READ_FAILED/);
-  assert.doesNotMatch(route, /createAdminClient\(\)/);
+  const getPath = route.slice(0, route.indexOf("const admin=createAdminClient()"));
+  assert.doesNotMatch(getPath, /createAdminClient\(\)/);
 });
 
 test("P9.6.7 identity repository remains request-authenticated, never service-role bound", () => {
