@@ -418,3 +418,19 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 **Evidence:** behavioral tests cover single-membership inference, explicit selection among multiple memberships, missing selection, unassigned scope, and no active membership. These tests and all downstream workflows must pass on the exact PR head before review approval.
 
 **Gate:** no migration or production deployment is authorized by this source-level remediation. Migration Freeze remains TRUE; production writes remain OFF.
+
+
+## 16. P9.6 — Frontend scope-selection contract is not yet wired (2026-12-29)
+
+**Finding:** PR #347 correctly requires an explicit, verified `scope_id` when an actor has multiple active scope memberships. A source review of the current frontend contract at baseline `27e194071b0980135504f363fad2f4a10834e6a1` found that the selection path is not yet wired end-to-end:
+
+- `web/admin-settings-v9.js`: `p9saveBlock()` calls `createBlock(d,{code,name,status})` without `scopeId`; the Add Room form calls `createRoom(d,{blockId,code,name,capacity,type,gender,status,note})` without an explicit scope selection.
+- `web/mta-domain-commands-v2.js`: production Block POST body omits `scope_id`; Room POST body omits `scope_id` even though its selected Block is already available to the command. The Room command should derive the canonical target scope from the selected Block, not from an independent client-provided value.
+- `web/mta-production-state-adapter-v1.js`: `mutateDetainee()` destructures and sends the detainee fields without `scope_id`, so the current Detainee create path also cannot express a selected scope.
+- `supabase/functions/mta-api/index.ts`: GET `/me` currently returns user, profile, and role only; it does not return the actor's active scope choices for a selector.
+
+**Impact:** the server-side behavior remains fail-closed, but multi-scope users cannot complete create flows through the current UI because the UI has no supported way to select and submit the required scope. Single-active-scope users retain the server-side inference path. This is a usability/integration blocker, not evidence of an authorization bypass.
+
+**Required follow-up before multi-scope UAT:** expose only the authenticated actor's active memberships from `/me` (with safe scope display metadata); add an explicit scope selector to Detainee and Block creation; derive Room scope from the selected active Block and have the server verify exact scope equality; propagate the selected scope through command adapters; add behavioral tests for the UI-to-API payload and denial of missing/unassigned selections. Do not add a client-side scope cache as an authority source.
+
+**Gate:** PR #347 must not be described as end-to-end multi-scope UX complete until this integration slice is implemented and verified. No production write, deployment, migration, or change to `main` is authorized by this finding. Migration Freeze remains TRUE; production writes remain OFF; AI remains OFF.
