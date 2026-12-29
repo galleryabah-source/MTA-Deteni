@@ -10,7 +10,7 @@ Status: source implementation only; not executed against PostgreSQL.
 - Q05 `q05-role-membership.sql`: role attributes and direct membership edges.
 - Q06 `q06-relation-rls.sql`: relation ownership and RLS posture.
 - Q07 `q07-policy-inventory.sql`: policy command, roles, USING and WITH CHECK.
-- Q08 `q08-trigger-bindings.sql`: trigger state and function binding.
+- Q08 `q08-trigger-bindings.sql`: decoded trigger state, timing, row/statement level, event set, deferral and function binding.
 - Q09 `q09-dependency-graph.sql`: static catalog dependency edges.
 - Q10 `q10-extension-inventory.sql`: installed extension version/schema/owner.
 - Q11 `q11-default-acl.sql`: creator/schema/object-type default ACL entries.
