@@ -72,6 +72,8 @@ export type DocumentKernelPorts = Readonly<{
   transaction: <T>(work: (tx: DocumentKernelTransaction) => Promise<T>) => Promise<T>;
   authorize: (actor: ActorContext, document: DocumentKernelRecord, command: DocumentCommandType) => Promise<boolean>;
   now: () => string;
+  validateForGeneration: (actor: ActorContext, document: DocumentKernelRecord, payload: Readonly<Record<string, unknown>>) => Promise<void>;
+  verifyPrivateArtifact: (objectId: string, expectedSha256: string, document: DocumentKernelRecord) => Promise<boolean>;
 }>;
 
 const transitions: Readonly<Record<DocumentCommandType, Readonly<{ from: readonly DocumentState[]; to: DocumentState }>>> = Object.freeze({
@@ -86,7 +88,8 @@ const transitions: Readonly<Record<DocumentCommandType, Readonly<{ from: readonl
 });
 
 function stable(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === undefined) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
   return "{" + Object.keys(value as Record<string, unknown>).sort()
     .map((key) => JSON.stringify(key) + ":" + stable((value as Record<string, unknown>)[key])).join(",") + "}";
@@ -113,6 +116,9 @@ function applyTransition(document: DocumentKernelRecord, command: DocumentKernel
   if (document.revision !== command.expectedRevision) throw new DomainError("STALE_STATE", "Document revision has changed; reload before retrying.");
   if (command.type === "APPROVE" && document.generatedBy === actor.actorId) {
     throw new DomainError("FORBIDDEN_SCOPE", "The generating actor cannot approve the same document.");
+  }
+  if (command.type === "FINALIZE" && (document.approvedBy === actor.actorId || document.generatedBy === actor.actorId)) {
+    throw new DomainError("FORBIDDEN_SCOPE", "Finalization must be performed by an actor separate from generation and approval.");
   }
   if (command.type === "GENERATE") {
     const artifactSha256 = String(command.payload.artifactSha256 ?? "");
@@ -148,6 +154,14 @@ export class DocumentEngineKernel {
       const current = await tx.getDocument(command.documentId);
       if (!current) throw new DomainError("VALIDATION_FAILED", "Document does not exist.");
       if (!(await this.ports.authorize(actor, current, command.type))) throw new DomainError("FORBIDDEN_SCOPE", "Actor is not authorized for this document command.");
+      if (command.type === "VALIDATE") await this.ports.validateForGeneration(actor, current, command.payload);
+      if (command.type === "GENERATE") {
+        const artifactSha256 = String(command.payload.artifactSha256 ?? "");
+        const artifactObjectId = String(command.payload.artifactObjectId ?? "");
+        if (!(await this.ports.verifyPrivateArtifact(artifactObjectId, artifactSha256, current))) {
+          throw new DomainError("INTEGRITY_FAILURE", "Private artifact is missing or its SHA-256 does not match.");
+        }
+      }
       const next = applyTransition(current, command, actor, this.ports.now());
       const event: DocumentKernelEvent = Object.freeze({
         id: tx.nextId(), documentId: current.id, commandId: command.commandId,
