@@ -47,7 +47,7 @@ function canonicalize(value: unknown, seen: Set<object>): string {
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      return `[${value.map((item) => canonicalize(item, seen)).join(",")}]`;
+      return `[${Array.from(value, (item) => canonicalize(item, seen)).join(",")}]`;
     }
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
