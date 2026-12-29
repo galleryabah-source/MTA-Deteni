@@ -47,7 +47,9 @@ end; $$;
 
 create or replace function public.mta_execute_movement_transaction(p_idempotency_key text,p_request_hash text,p_detainee_id uuid,p_target_room_id uuid,p_actor_user_id uuid,p_request_id text,p_correlation_id text,p_movement_type text default 'TRANSFER',p_purpose text default null,p_occurred_at timestamptz default now()) returns jsonb language plpgsql security definer set search_path to pg_catalog,public,mta_internal as $$
 begin return mta_internal.execute_movement_transaction(p_idempotency_key,p_request_hash,p_detainee_id,p_target_room_id,p_actor_user_id,p_request_id,p_correlation_id,p_movement_type,p_purpose,p_occurred_at); end; $$;
-revoke all on function public.mta_execute_movement_transaction(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz) from public;
+revoke all on function mta_internal.execute_movement_transaction(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz) from public, anon, authenticated;
+grant execute on function mta_internal.execute_movement_transaction(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz) to service_role;
+revoke all on function public.mta_execute_movement_transaction(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz) from public, anon, authenticated;
 grant execute on function public.mta_execute_movement_transaction(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz) to service_role;
 
 commit;
