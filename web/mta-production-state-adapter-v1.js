@@ -121,7 +121,7 @@
     const ps=placements.data.map(mapPlacement).map(p=>{const room=rs.find(r=>r.id===p.roomId);return {...p,block:p.block||room?.block||'',room:p.room||room?.room||''}});
     const legacyProjected=projectLegacyPlacements(ds,rs,ps);
     const effectivePlacements=[...ps,...legacyProjected];
-    const state={meta:{version:4,mode:'PRODUCTION',loadedAt:new Date().toISOString()},blocks:blocks.data.map(mapBlock),rooms:rs,detainees:ds,placements:effectivePlacements,movements:movements.data.map(mapMovement),leaves:leaves.data.map(mapLeave),documents:documents.data.map(mapDocument),audit:audit.data.map(mapAudit),adminSettings:{...(adminConfig.data?.settings||{}),role:String(me.role||me.profile?.role||'').toUpperCase()},legacyPlacementProjectionCount:legacyProjected.length};
+    const state={meta:{version:4,mode:'PRODUCTION',loadedAt:new Date().toISOString()},activeScopes:Array.isArray(me.activeScopes)?me.activeScopes.map(scope=>({id:String(scope.id),code:String(scope.code||''),name:String(scope.name||'')})):[],blocks:blocks.data.map(mapBlock),rooms:rs,detainees:ds,placements:effectivePlacements,movements:movements.data.map(mapMovement),leaves:leaves.data.map(mapLeave),documents:documents.data.map(mapDocument),audit:audit.data.map(mapAudit),adminSettings:{...(adminConfig.data?.settings||{}),role:String(me.role||me.profile?.role||'').toUpperCase()},legacyPlacementProjectionCount:legacyProjected.length};
     for(const k of ['blocks','rooms','detainees','placements','movements','leaves','documents','audit'])if(!Array.isArray(state[k]))state[k]=[];
     window.__mtaProductionState=Object.freeze(structuredClone(state));
     window.__mtaRuntimeStatus={mode:'PRODUCTION',database:'CONNECTED',ai:'OFF',syntheticOnly:false,readOnly:false,identity:'VALIDATED',adminConfig:adminConfig.skipped?'RBAC_BOUNDARY':'LOADED',loadedAt:state.meta.loadedAt};
@@ -173,7 +173,7 @@
   async function mutateDetainee(operation,args={}){
     if(Object.prototype.hasOwnProperty.call(args,'nid'))return{ok:false,code:operation==='create'?'NID_SYSTEM_GENERATED':'NID_IMMUTABLE'};
     if(operation==='update'&&Object.prototype.hasOwnProperty.call(args,'entryYear'))return{ok:false,code:'ENTRY_YEAR_IMMUTABLE'};
-    const {id,code,name,nationality,status,placement,gender,dateOfBirth,passportNumber,notes,entryYear,identityDecision,correlationId,requestId,idempotencyKey}=args;
+    const {id,code,name,nationality,status,placement,gender,dateOfBirth,passportNumber,notes,entryYear,identityDecision,scopeId,correlationId,requestId,idempotencyKey}=args;
     if(!isProduction()||!PRODUCTION_DETAINEE_MUTATIONS_ENABLED)throw new Error('PRODUCTION_MUTATION_NOT_AUTHORIZED');
     const correlation=String(correlationId||crypto.randomUUID());
     const key=String(idempotencyKey||'').trim();
@@ -184,6 +184,7 @@
       const normalizedEntryYear=Number(entryYear);
       if(!Number.isInteger(normalizedEntryYear)||normalizedEntryYear<2000||normalizedEntryYear>2099)throw new Error('ENTRY_YEAR_REQUIRED');
       clean.entry_year=normalizedEntryYear;
+      if(String(scopeId||'').trim())clean.scope_id=String(scopeId).trim();
       const result=await request('detainees',{method:'POST',body:clean,headers:{'X-Request-Id':String(requestId||crypto.randomUUID()),'X-Correlation-Id':clean.metadata.correlationId,'Idempotency-Key':key}});
       const refreshed=await hydrate();
       return {ok:true,code:'DETAINEE_CREATED',data:result.data,state:refreshed,correlationId};
