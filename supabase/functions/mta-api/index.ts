@@ -95,7 +95,7 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
     if(!requestedScopeId) return denyAuthorization("SCOPE_REQUIRED");
     // Generic mutation must never rebind an existing detainee across scopes.
     // Cross-scope transfer requires a separately authorized domain workflow.
-    if(method!=="POST" && currentScopeId && requestedScopeId!==currentScopeId){
+    if(method!=="POST" && requestedScopeId!==currentScopeId){
       return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
     }
   }else{
