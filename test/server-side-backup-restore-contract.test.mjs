@@ -11,7 +11,8 @@ const sql=fs.readFileSync("supabase/operations/mta_backup_restore_transaction_v1
 assert.match(api,/resource==="backup"&&req\.method==="GET"/);
 assert.match(api,/resource==="backup-restore"&&req\.method==="POST"/);
 assert.doesNotMatch(api,/admin\.rpc\("mta_restore_backup_transaction"/);
-assert.match(api,/if\(resource==="backup"&&req\.method==="GET"\)\{\s*return json\(req,\{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"\},503\);\s*\}/);\nassert.match(api,/if\(resource==="backup-restore"&&req\.method==="POST"\)\{\s*return json\(req,\{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"\},503\);\s*\}/);
+assert.match(api,/if\(resource==="backup"&&req\.method==="GET"\)\{\s*return json\(req,\{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"\},503\);\s*\}/);
+assert.match(api,/if\(resource==="backup-restore"&&req\.method==="POST"\)\{\s*return json\(req,\{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"\},503\);\s*\}/);
 assert.match(api,/resource==="audit-event"/);
 assert.match(api,/const TABLES=new Set\(\["detainees","placements","movements","leaves","documents","blocks","rooms","audit","audit-event"\]\)/);
 
