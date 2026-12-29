@@ -37,7 +37,7 @@ select 'P11_MOVEMENT_RPC_ACL_INTEGRATION_PASS' as result;
 begin;
 set local request.jwt.claims = '{"role":"service_role"}';
 
-do $
+do $p11$
 declare
   v_actor uuid := '00000000-0000-4000-8000-000000000211';
   v_scope uuid;
@@ -152,7 +152,7 @@ begin
     if v_error not like '%P11_DETAINEE_SCOPE_DENIED%' then raise; end if;
   end;
 end;
-$;
+$p11$;
 
 rollback;
 
