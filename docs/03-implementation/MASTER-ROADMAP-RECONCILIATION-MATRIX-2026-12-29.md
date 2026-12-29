@@ -323,3 +323,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Keep #347, #348, #349 and #354 Draft/open pending combined review, exact-head CI, and required isolated PostgreSQL behavioral evidence.
 - Verify direct EXECUTE denial for anon/authenticated and success for service_role in disposable PostgreSQL; static ACL assertions alone are insufficient.
 - Continue to preserve main baseline `27e194071b0980135504f363fad2f4a10834e6a1`, Migration Freeze=TRUE, production writes OFF, AI OFF, and no production deployment.
+
+
+### PR #349 exact-head CI correction (2026-12-29)
+- The first CI attempt after the ACL change failed in Domain CI's JavaScript regression suite because the new source-regex assertion was over-escaped. This was a test assertion defect; the failure log did not indicate a SQL migration execution failure.
+- Corrected the assertion in commit `3e1e7427a2779b15f706d4ca590bc9fb223d23c0`.
+- Exact-head lookup for the corrected commit now shows all 10 expected workflows queued. No PASS claim is made until these runs complete.
+- PR #347 latest exact-head snapshot: 7/8 workflows PASS; Device Regression remains in progress.
