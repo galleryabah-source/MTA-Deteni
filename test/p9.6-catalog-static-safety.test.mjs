@@ -106,6 +106,30 @@ test('Q09 preserves generic descriptions for dependency object classes', () => {
   assert.match(source, /referenced_proc_ns\\.nspname/);
 });
 
+
+test('static guard handles doubled quote delimiters without exposing quoted keywords', () => {
+  const scan = stripCommentsAndQuotedText("SELECT 'it''s UPDATE' AS label, \"a\"\"b\" FROM pg_catalog.pg_class;");
+  assert.match(scan, /^SELECT .* FROM pg_catalog\\.pg_class;$/);
+  assert.doesNotMatch(scan, /UPDATE/);
+});
+
+test('static guard rejects unterminated quoted identifiers and strings', () => {
+  assert.throws(() => stripCommentsAndQuotedText('SELECT "broken;'), /unterminated quoted text/);
+  assert.throws(() => stripCommentsAndQuotedText("SELECT E'broken\\\\';"), /unterminated quoted text/);
+});
+
+test('static guard accepts ordinary WITH query and hides quoted CTE text', () => {
+  const scan = stripCommentsAndQuotedText("WITH sample AS (SELECT 'DROP TABLE' AS note) SELECT note FROM sample;");
+  assert.match(scan, /^WITH sample AS \\(SELECT .*\\) SELECT note FROM sample;$/);
+  assert.doesNotMatch(scan, /DROP/);
+});
+
+test('static guard documents function-call tokens as lexical input, not safety proof', () => {
+  const scan = stripCommentsAndQuotedText("SELECT pg_catalog.current_database(), pg_catalog.current_setting('server_version');");
+  assert.match(scan, /current_database/);
+  assert.match(scan, /current_setting/);
+});
+
 test('static guard rejects common lexical bypass shapes', () => {
   assert.throws(() => stripCommentsAndQuotedText("SELECT 1; /* unterminated"), /unterminated block comment/);
   assert.throws(() => stripCommentsAndQuotedText("SELECT $$; DROP TABLE x;$$;"), /dollar-quoted bodies/);
