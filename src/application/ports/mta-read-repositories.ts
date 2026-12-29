@@ -82,9 +82,9 @@ export type DetaineePageQuery = Readonly<{
 
 export interface IdentityReadRepository {
   /** Returns null for missing/inactive profiles; must not disclose auth secrets. */
-  getActiveProfile(actorId: MtaActorId): Promise<MtaProfileReadModel | null>;
+  getCurrentProfile(): Promise<MtaProfileReadModel | null>;
   /** Only active memberships are returned. */
-  listActiveMemberships(actorId: MtaActorId): Promise<readonly MtaScopeMembershipReadModel[]>;
+  listActiveMemberships(): Promise<readonly MtaScopeMembershipReadModel[]>;
 }
 
 export interface ScopeReadRepository {
