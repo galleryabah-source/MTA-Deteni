@@ -76,12 +76,10 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
   if(!methodRoles) return denyAuthorization("RESOURCE_ACTION_DENIED");
   if(!methodRoles.has(role)) return denyAuthorization("PERMISSION_DENIED");
   if(!SCOPED_MUTATION_RESOURCES.has(resource)) return allowAuthorization();
-  if(role==="OWNER"||role==="ADMIN") return allowAuthorization();
 
-  const scoped=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",userId).eq("active",true).limit(1).maybeSingle();
-  if(scoped.error||!scoped.data?.scope_id) return denyAuthorization("SCOPE_DENIED");
-  const scopeId=scoped.data.scope_id;
-
+  // Resolve the resource's canonical scope before checking membership. OWNER
+  // and ADMIN are not global-scope principals: their role grants capability,
+  // while an active profile-scope membership grants the requested scope.
   let current=null;
   if(method!=="POST"){
     const currentColumns=resource==="detainees"?"id,scope_id":"detainee_id";
@@ -89,19 +87,29 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
     if(currentResult.error||!currentResult.data) return denyAuthorization("RESOURCE_NOT_FOUND");
     current=currentResult.data;
   }
-  const requestedDetaineeId=body?.detainee_id??body?.detaineeId??current?.detainee_id??null;
+
+  let requestedScopeId=null;
   if(resource==="detainees"){
-    const requestedScopeId=body?.scope_id??current?.scope_id??null;
-    if(requestedScopeId!==scopeId) return denyAuthorization("SCOPE_DENIED");
-    return allowAuthorization();
+    requestedScopeId=body?.scope_id??current?.scope_id??null;
+    if(!requestedScopeId) return denyAuthorization("SCOPE_REQUIRED");
+  }else{
+    const requestedDetaineeId=body?.detainee_id??body?.detaineeId??current?.detainee_id??null;
+    if(!requestedDetaineeId) return denyAuthorization("SCOPE_REQUIRED");
+    const detainee=await admin.from("mta_detainees").select("id,scope_id").eq("id",requestedDetaineeId).maybeSingle();
+    if(detainee.error||!detainee.data) return denyAuthorization("RESOURCE_NOT_FOUND");
+    requestedScopeId=detainee.data.scope_id;
+    if(resource!=="detainees" && current?.detainee_id && current.detainee_id!==requestedDetaineeId){
+      return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
+    }
   }
-  if(!requestedDetaineeId) return denyAuthorization("SCOPE_REQUIRED");
-  const detainee=await admin.from("mta_detainees").select("id,scope_id").eq("id",requestedDetaineeId).maybeSingle();
-  if(detainee.error||!detainee.data) return denyAuthorization("RESOURCE_NOT_FOUND");
-  if(detainee.data.scope_id!==scopeId) return denyAuthorization("SCOPE_DENIED");
-  if(resource!=="detainees" && current?.detainee_id && current.detainee_id!==requestedDetaineeId){
-    return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
-  }
+
+  const membership=await admin.from("mta_profile_scopes")
+    .select("scope_id")
+    .eq("profile_id",userId)
+    .eq("scope_id",requestedScopeId)
+    .eq("active",true)
+    .maybeSingle();
+  if(membership.error||!membership.data) return denyAuthorization("SCOPE_DENIED");
   return allowAuthorization();
 };
 
