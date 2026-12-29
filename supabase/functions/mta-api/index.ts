@@ -104,7 +104,9 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
     const detainee=await admin.from("mta_detainees").select("id,scope_id").eq("id",requestedDetaineeId).maybeSingle();
     if(detainee.error||!detainee.data) return denyAuthorization("RESOURCE_NOT_FOUND");
     requestedScopeId=detainee.data.scope_id;
-    if(resource!=="detainees" && current?.detainee_id && current.detainee_id!==requestedDetaineeId){
+    if(resource!=="detainees" && method!=="POST" && (current?.detainee_id??null)!==requestedDetaineeId){
+      // Existing related resources cannot be rebound to a different detainee,
+      // including legacy rows whose persisted detainee_id is NULL.
       return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
     }
   }
