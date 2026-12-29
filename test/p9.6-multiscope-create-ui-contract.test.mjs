@@ -72,3 +72,12 @@ test("admin configuration requires an explicit active scope for multi-scope user
   assert.match(admin, /window\.p9selectAdminScope\(this\.value\)/);
   assert.match(admin, /loadAdminConfig\?\.\(id\)/);
 });
+
+test("scope authorization rejects inactive scope records even when membership is active", () => {
+  const api = read("supabase/functions/mta-api/index.ts");
+  assert.match(api, /const verifyActiveScope=async\(\{admin,scopeId\}\)/);
+  assert.match(api, /from\("mta_scopes"\)\.select\("id"\)\.eq\("id",scopeId\)\.eq\("active",true\)/);
+  assert.match(api, /return verifyActiveScope\(\{admin,scopeId:result\.data\.scope_id\}\)/);
+  assert.match(api, /const activeScope=await verifyActiveScope\(\{admin,scopeId:requestedScopeId\}\)/);
+  assert.match(api, /if\(!activeScope\.ok\) return denyAuthorization/);
+});
