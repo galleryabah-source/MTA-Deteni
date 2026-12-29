@@ -70,6 +70,8 @@ test("P9.6 Supabase read adapter returns only an active session profile", async 
   assert.equal(profile?.id, ACTOR);
   assert.equal(profile?.role, "EDITOR");
   assert.equal(profile?.active, true);
+  const memberships = await repositories.identity.listActiveMemberships();
+  assert.deepEqual(memberships, [{ scopeId: SCOPE, active: true }]);
 });
 
 test("P9.6 scoped detainee read verifies active membership and includes scope predicate", async () => {
@@ -83,6 +85,17 @@ test("P9.6 scoped detainee read verifies active membership and includes scope pr
   assert.ok(detaineeQuery);
   assert.ok(detaineeQuery.filters.some(([kind, key, value]) => kind === "eq" && key === "scope_id" && value === SCOPE));
   assert.ok(client.queries.some((q) => q.table === "mta_profile_scopes" && q.filters.some(([kind, key, value]) => kind === "eq" && key === "profile_id" && value === ACTOR)));
+});
+
+test("P9.6 scoped detainee read fails closed when the scope is inactive", async () => {
+  const { client, repositories } = fixture();
+  client.rows.mta_scopes[0]!.active = false;
+  const result = await repositories.detainees.getById(
+    { actorId: ACTOR as never, scopeId: SCOPE as never },
+    DETAINEE as never,
+  );
+  assert.equal(result, null);
+  assert.equal(client.queries.some((q) => q.table === "mta_detainees"), false);
 });
 
 test("P9.6 scoped detainee read fails closed without active membership", async () => {
