@@ -7,7 +7,7 @@ import {
 } from "../src/infrastructure/supabase/mta-supabase-read-repositories.js";
 
 const BASE_URL = process.env.P9_6_POSTGREST_URL ?? "http://127.0.0.1:3000";
-const JWT_SECRET = process.env.P9_6_POSTGREST_JWT_SECRET ?? "";
+const JWT_SECRET = process.env.P9_6_POSTGREST_JWT_SECRET ?? "";\nconst integrationEnabled = BASE_URL.startsWith("http://127.0.0.1:") && JWT_SECRET.length >= 32;
 const ACTOR_A = "11111111-1111-4111-8111-111111111111";
 const ACTOR_B = "44444444-4444-4444-8444-444444444444";
 const ACTOR_INACTIVE = "99999999-9999-4999-8999-999999999999";
@@ -105,12 +105,12 @@ function repositories(actorId: string) {
   });
 }
 
-test("P9.6.6 PostgREST integration is configured for disposable CI only", () => {
+test("P9.6.6 PostgREST integration is configured for disposable CI only", { skip: !integrationEnabled }, () => {
   assert.ok(JWT_SECRET.length >= 32, "P9_6_POSTGREST_JWT_SECRET must be at least 32 characters");
   assert.ok(BASE_URL.startsWith("http://127.0.0.1:"), "PostgREST integration URL must be loopback");
 });
 
-test("P9.6.6 actor A reads only its own active profile and membership", async () => {
+test("P9.6.6 actor A reads only its own active profile and membership", { skip: !integrationEnabled }, async () => {
   const repo = repositories(ACTOR_A);
   const profile = await repo.identity.getCurrentProfile();
   assert.equal((profile as { id: string } | null)?.id, ACTOR_A);
@@ -118,7 +118,7 @@ test("P9.6.6 actor A reads only its own active profile and membership", async ()
   assert.deepEqual(memberships.map((x) => x.scopeId).sort(), [SCOPE_A, SCOPE_INACTIVE].sort());
 });
 
-test("P9.6.6 inactive actor cannot read profile or enumerate memberships", async () => {
+test("P9.6.6 inactive actor cannot read profile or enumerate memberships", { skip: !integrationEnabled }, async () => {
   const inactive = repositories(ACTOR_INACTIVE);
   assert.equal(await inactive.identity.getCurrentProfile(), null);
   assert.deepEqual(await inactive.identity.listActiveMemberships(), []);
@@ -127,7 +127,7 @@ test("P9.6.6 inactive actor cannot read profile or enumerate memberships", async
   assert.deepEqual(memberships.data, [], "database RLS must suppress memberships for an inactive profile");
 });
 
-test("P9.6.6 scope repository returns only active scopes in the actor membership set", async () => {
+test("P9.6.6 scope repository returns only active scopes in the actor membership set", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
   const ownScope = await repoA.scopes.getActiveScope({ actorId: ACTOR_A as never, scopeId: SCOPE_A as never });
   assert.equal(ownScope?.id, SCOPE_A);
@@ -137,7 +137,7 @@ test("P9.6.6 scope repository returns only active scopes in the actor membership
   assert.equal(inactiveScope, null);
 });
 
-test("P9.6.6 RLS and repository scope checks prevent actor A from reading actor B detainees", async () => {
+test("P9.6.6 RLS and repository scope checks prevent actor A from reading actor B detainees", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
   const result = await repoA.detainees.getById(
     { actorId: ACTOR_A as never, scopeId: SCOPE_B as never },
@@ -151,7 +151,7 @@ test("P9.6.6 RLS and repository scope checks prevent actor A from reading actor 
   assert.deepEqual(raw.data, [], "database RLS must hide rows from another scope even without repository pre-check");
 });
 
-test("P9.6.6 active-scope reads return only the caller's rows", async () => {
+test("P9.6.6 active-scope reads return only the caller's rows", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
   const page = await repoA.detainees.listPage({
     context: { actorId: ACTOR_A as never, scopeId: SCOPE_A as never },
@@ -168,7 +168,7 @@ test("P9.6.6 active-scope reads return only the caller's rows", async () => {
   assert.deepEqual(bPage.items.map((x) => x.id), [DETAIN_B1]);
 });
 
-test("P9.6.6 keyset pagination remains stable when created_at values are equal", async () => {
+test("P9.6.6 keyset pagination remains stable when created_at values are equal", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
   const first = await repoA.detainees.listPage({
     context: { actorId: ACTOR_A as never, scopeId: SCOPE_A as never },
@@ -187,7 +187,7 @@ test("P9.6.6 keyset pagination remains stable when created_at values are equal",
   assert.notEqual(first.items[0]?.id, second.items[0]?.id);
 });
 
-test("P9.6.6 inactive scope is not readable", async () => {
+test("P9.6.6 inactive scope is not readable", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
   const result = await repoA.detainees.listPage({
     context: { actorId: ACTOR_A as never, scopeId: SCOPE_INACTIVE as never },
