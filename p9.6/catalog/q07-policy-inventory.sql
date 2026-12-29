@@ -13,9 +13,9 @@ SELECT
   END AS command_name,
   policy.polpermissive AS is_permissive,
   ARRAY(
-    SELECT CASE WHEN role_oid = 0 THEN 'PUBLIC' ELSE role_info.rolname END
-    FROM unnest(policy.polroles) AS role_oid
-    LEFT JOIN pg_catalog.pg_roles AS role_info ON role_info.oid = role_oid
+    SELECT CASE WHEN policy_role.role_oid = 0 THEN 'PUBLIC' ELSE role_info.rolname END
+    FROM unnest(policy.polroles) AS policy_role(role_oid)
+    LEFT JOIN pg_catalog.pg_roles AS role_info ON role_info.oid = policy_role.role_oid
     ORDER BY 1
   ) AS roles,
   pg_catalog.pg_get_expr(policy.polqual, policy.polrelid) AS using_expression,
