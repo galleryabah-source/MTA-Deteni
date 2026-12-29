@@ -116,6 +116,29 @@ test("P9.6 scoped detainee read fails closed without active membership", async (
   assert.equal(client.queries.some((q) => q.table === "mta_detainees"), false);
 });
 
+test("P9.6 detainee list distinguishes denied scope from a legitimate empty page", async () => {
+  const { client, repositories } = fixture();
+  client.rows.mta_profile_scopes = [];
+  await assert.rejects(
+    () => repositories.detainees.listPage({
+      context: { actorId: ACTOR as never, scopeId: SCOPE as never },
+      pageSize: 20,
+    }),
+    /MTA_READ_SCOPE_ACCESS_DENIED/,
+  );
+  assert.equal(client.queries.some((q) => q.table === "mta_detainees"), false);
+});
+
+test("P9.6 authorized scope with no detainees returns a legitimate empty page", async () => {
+  const { client, repositories } = fixture();
+  client.rows.mta_detainees = [];
+  const page = await repositories.detainees.listPage({
+    context: { actorId: ACTOR as never, scopeId: SCOPE as never },
+    pageSize: 20,
+  });
+  assert.deepEqual(page, { items: [], nextCursor: null, hasMore: false });
+});
+
 test("P9.6 detainee list uses bounded stable keyset pagination", async () => {
   const { client, repositories } = fixture();
   const page = await repositories.detainees.listPage({
