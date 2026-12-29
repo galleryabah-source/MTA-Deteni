@@ -142,6 +142,19 @@ test('related resource PATCH cannot rebind its detainee',async()=>{
   assert.equal(result.allowed,false);
   assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
 });
+test('related resource PATCH rejects NULL-to-detainee rebind',async()=>{
+  const result=await authorize(authInput({
+    resource:'placements',method:'PATCH',id:'placement-null',
+    body:{detainee_id:detainee},
+    admin:makeAdmin({
+      detainees:[scopedDetainee],
+      resources:{mta_placements:[{id:'placement-null',detainee_id:null}]},
+      memberships:[member]
+    })
+  }));
+  assert.equal(result.allowed,false);
+  assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+});
 test('generic mutation policy denies unsupported related-resource POST before scope resolution',async()=>{
   const result=await authorize(authInput({
     resource:'placements',method:'POST',body:{},
