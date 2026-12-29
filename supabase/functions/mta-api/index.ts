@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadMtaRuntimeConfig } from "../_shared/runtime-config.mjs";
 import { createObservabilityEvent, sanitizeObservabilityError, serializeObservabilityEvent } from "./observability.ts";
+import { createMtaSupabaseReadRepositories, type MtaSupabaseReadClient } from "../../../src/infrastructure/supabase/mta-supabase-read-repositories.ts";
 
 const runtimeConfig=loadMtaRuntimeConfig((name)=>Deno.env.get(name));
 const createAdminClient=()=>createClient(runtimeConfig.supabaseUrl,runtimeConfig.supabaseServiceRoleKey,{auth:{autoRefreshToken:false,persistSession:false}});
@@ -119,8 +120,27 @@ Deno.serve(async(req)=>{
   const supabase=createClient(runtimeConfig.supabaseUrl,runtimeConfig.supabaseAnonKey,{global:{headers:{Authorization:authorization}}});
   const {data:{user},error:userError}=await supabase.auth.getUser();
   if(userError||!user) { emit("WARN","request.denied",{status:401,outcome:"DENIED",errorCode:"AUTH_INVALID",durationMs:performance.now()-startedAt}); return json(req,{ok:false,error:"AUTH_INVALID"},401,{requestId,correlationId}); }
-  const {data:profile,error:profileError}=await supabase.from("mta_profiles").select("id,role,display_name,active,must_change_password,password_changed_at,password_reset_at").eq("id",user.id).single();
-  if(profileError||!profile?.active) { emit("WARN","request.denied",{status:403,outcome:"DENIED",errorCode:"RBAC_PROFILE_MISSING_OR_INACTIVE",durationMs:performance.now()-startedAt}); return json(req,{ok:false,error:"RBAC_PROFILE_MISSING_OR_INACTIVE"},403,{requestId,correlationId}); }
+  const readRepositories=createMtaSupabaseReadRepositories({
+    client:supabase as unknown as MtaSupabaseReadClient,
+    actorId:user.id as never
+  });
+  let profileRead;
+  try{
+    profileRead=await readRepositories.identity.getCurrentProfile();
+  }catch{
+    emit("ERROR","identity.profile.read_failed",{status:500,outcome:"FAILED",errorCode:"MTA_READ_REPOSITORY_QUERY_FAILED",durationMs:performance.now()-startedAt});
+    return json(req,{ok:false,error:"IDENTITY_PROFILE_READ_FAILED"},500,{requestId,correlationId});
+  }
+  if(!profileRead?.active) { emit("WARN","request.denied",{status:403,outcome:"DENIED",errorCode:"RBAC_PROFILE_MISSING_OR_INACTIVE",durationMs:performance.now()-startedAt}); return json(req,{ok:false,error:"RBAC_PROFILE_MISSING_OR_INACTIVE"},403,{requestId,correlationId}); }
+  const profile={
+    id:profileRead.id,
+    role:profileRead.role,
+    display_name:profileRead.displayName,
+    active:profileRead.active,
+    must_change_password:profileRead.mustChangePassword,
+    password_changed_at:profileRead.passwordChangedAt,
+    password_reset_at:profileRead.passwordResetAt
+  };
   const role=String(profile.role||"").toUpperCase();
   const url=new URL(req.url);
   // Supabase Edge Functions receive the full /functions/v1/<function>/<route> path.
@@ -131,7 +151,15 @@ Deno.serve(async(req)=>{
   const routeParts=functionIndex>=0?parts.slice(functionIndex+1):parts;
   const resource=routeParts[0],id=routeParts[1];
   if(resource==="me"){
-    if(req.method==="GET") return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role});
+    if(req.method==="GET"){
+      try{
+        const memberships=await readRepositories.identity.listActiveMemberships();
+        return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role,memberships});
+      }catch{
+        emit("ERROR","identity.memberships.read_failed",{status:500,outcome:"FAILED",errorCode:"MTA_READ_REPOSITORY_QUERY_FAILED",durationMs:performance.now()-startedAt});
+        return json(req,{ok:false,error:"IDENTITY_MEMBERSHIPS_READ_FAILED"},500,{requestId,correlationId});
+      }
+    }
     const admin=createAdminClient();
     try{
       if(req.method==="PATCH"){
