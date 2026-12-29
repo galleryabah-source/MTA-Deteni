@@ -38,7 +38,7 @@ A review may transition to `REVISION_REQUIRED`, then back to `DRAFT` through a n
 
 ## Transactional guarantees
 
-The persistence adapter must implement the kernel transaction callback with a single PostgreSQL transaction. The document state, idempotency response, immutable audit record and outbox record must commit or roll back together. A database adapter that performs these writes independently does not satisfy this contract.
+The persistence adapter must implement the kernel transaction callback with a single PostgreSQL transaction. The document state, idempotency response, immutable audit record and outbox record must commit or roll back together. A database adapter that performs these writes independently does not satisfy this contract.\n\nThe PostgreSQL adapter must lock the document row (`SELECT ... FOR UPDATE`) before checking the expected revision, and enforce unique constraints for the actor/idempotency identity and command/event identity. Outbox delivery is at-least-once; consumers must deduplicate by event ID. Audit rows are append-only. The application must not claim exactly-once delivery across the database and external object storage; storage writes are reconciled through an idempotent outbox worker.
 
 The kernel rejects:
 - missing actor/idempotency/command identity;
