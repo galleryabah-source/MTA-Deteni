@@ -147,7 +147,7 @@ test("P9.6 invalid cursor is rejected before query execution", async () => {
   await assert.rejects(() => repositories.detainees.listPage({
     context: { actorId: ACTOR as never, scopeId: SCOPE as never },
     pageSize: 20,
-    after: { createdAt: "2026-12-01T00:00:00Z", id: DETAINEE },
+    after: { createdAt: "2026-12-01 00:00:00", id: DETAINEE },
   }), /DETAINEE_CURSOR_INVALID/);
   assert.equal(client.queries.length, 0);
 });
