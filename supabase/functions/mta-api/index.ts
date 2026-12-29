@@ -470,66 +470,13 @@ Deno.serve(async(req)=>{
     return json(req,{ok:true,created:true,user:{id:created.data.user?.id,email:created.data.user?.email},createdBy:user.id},201);
   }
   
+  // P0 safety gate: backup/restore is disabled until the immutable-audit,
+  // exact-scope, snapshot-consistency, and recovery acceptance gates are met.
   if(resource==="backup"&&req.method==="GET"){
-    if(!new Set(["OWNER","ADMIN"]).has(role))return json(req,{ok:false,error:"RBAC_BACKUP_READ_DENIED",role},403);
-    const admin=createAdminClient();
-    try{
-      const names=["detainees","blocks","rooms","movements","placements","leaves","documents","audit"];
-      const loaded=await Promise.all(names.map(async name=>{
-        const table=name==="audit"?"mta_audit_events":"mta_"+name;
-        const {data,error}=await admin.from(table).select("*");
-        if(error)throw new Error("BACKUP_"+name.toUpperCase()+"_READ_FAILED");
-        return [name,data||[]];
-      }));
-      const payload=Object.fromEntries(loaded);
-      const scopeInfo=await admin.from("mta_scopes").select("id").limit(1000);
-      if(scopeInfo.error)return json(req,{ok:false,error:"BACKUP_SCOPE_READ_FAILED"},500);
-      const createdAt=new Date().toISOString();
-      const backupId="BKP-"+crypto.randomUUID().replaceAll("-","").slice(0,20).toUpperCase();
-      const payloadFingerprint=await sha256Hex(stableJson(payload));
-      const manifest={schemaVersion:1,backupId,sourceRuntime:"MTA_API",createdAt,payloadFingerprint,syntheticOnly:false,scopeCount:(scopeInfo.data||[]).length};
-      return json(req,{ok:true,resource,data:{manifest,payload}});
-    }catch(e){
-      emit("ERROR","backup.create.failed",{status:500,outcome:"FAILED",errorCode:"BACKUP_CREATE_FAILED"});
-      return json(req,{ok:false,error:"BACKUP_CREATE_FAILED"},500);
-    }
+    return json(req,{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"},503);
   }
   if(resource==="backup-restore"&&req.method==="POST"){
-    if(role!=="OWNER")return json(req,{ok:false,error:"RBAC_BACKUP_RESTORE_DENIED",role},403);
-    const admin=createAdminClient();
-    try{
-      const body=await req.json().catch(()=>null);
-      const manifest=body?.manifest,payload=body?.payload;
-      if(!manifest||manifest.schemaVersion!==1||!payload||typeof payload!=="object")return json(req,{ok:false,error:"BACKUP_INVALID"},400);
-      if(Number(manifest.scopeCount||0)!==1)return json(req,{ok:false,error:"BACKUP_RESTORE_MULTI_SCOPE_UNSUPPORTED"},409);
-      const scopeInfo=await admin.from("mta_scopes").select("id").limit(1000);
-      if(scopeInfo.error)return json(req,{ok:false,error:"BACKUP_SCOPE_READ_FAILED"},500);
-      if((scopeInfo.data||[]).length!==1)return json(req,{ok:false,error:"BACKUP_RESTORE_MULTI_SCOPE_UNSUPPORTED"},409);
-      const roots=["detainees","blocks","rooms","movements","placements","leaves","documents","audit"];
-      if(!roots.every(k=>Array.isArray(payload[k])))return json(req,{ok:false,error:"BACKUP_ROOT_INVALID"},400);
-      const fingerprint=await sha256Hex(stableJson(payload));
-      if(String(manifest.payloadFingerprint||"")!==fingerprint)return json(req,{ok:false,error:"BACKUP_FINGERPRINT_MISMATCH"},409);
-      const requestHash=await sha256Hex(stableJson({manifest,payload}));
-      const {data,error}=await admin.rpc("mta_restore_backup_transaction",{
-        p_backup_id:String(manifest.backupId||""),
-        p_request_hash:requestHash,
-        p_payload:payload,
-        p_actor_user_id:user.id,
-        p_request_id:requestId,
-        p_correlation_id:correlationId
-      });
-      if(error){
-        const message=String(error.message||"");
-        if(message.includes("BACKUP_RESTORE_NOT_READY"))return json(req,{ok:false,error:"BACKUP_RESTORE_NOT_PROVISIONED"},503);
-        if(message.includes("BACKUP_RESTORE_"))return json(req,{ok:false,error:"BACKUP_RESTORE_REJECTED"},400);
-        return json(req,{ok:false,error:"BACKUP_RESTORE_FAILED"},500);
-      }
-      await admin.from("mta_audit_events").insert({action:"BACKUP_RESTORE",resource_type:"BACKUP",resource_id:String(manifest.backupId||""),result:"SUCCESS",actor_user_id:user.id,request_id:requestId,correlation_id:correlationId,metadata:{payloadFingerprint:fingerprint}});
-      return json(req,{ok:true,resource,data,replayed:!!data?.replayed});
-    }catch(e){
-      emit("ERROR","backup.restore.failed",{status:500,outcome:"FAILED",errorCode:"BACKUP_RESTORE_FAILED"});
-      return json(req,{ok:false,error:"BACKUP_RESTORE_FAILED"},500);
-    }
+    return json(req,{ok:false,error:"BACKUP_RECOVERY_NOT_CERTIFIED"},503);
   }
   if(!TABLES.has(resource)) return json(req,{ok:false,error:"RESOURCE_NOT_FOUND"},404);
   // Audit events are server-generated inside canonical mutation boundaries.
