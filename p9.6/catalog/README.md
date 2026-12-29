@@ -1,33 +1,38 @@
-# P9.6.35 — Read-Only Catalog SQL Implementation & Static Safety Tests
+# P9.6.35/P9.6.36 — Read-Only Catalog Query Starter
 
-Status: **source implementation only; not executed against PostgreSQL**.
+Status: source implementation only; not executed against PostgreSQL.
 
-## Scope
-This slice adds a deliberately small, reviewable catalog query starter set and a static source guard. It does not implement all Q01–Q13, provision a database, connect to any database, replay migrations, or certify catalog state.
+## Query files
+- Q01 `q01-target-session.sql`: target/session posture.
+- Q02 `q02-routine-inventory.sql`: routine identity and security metadata.
+- Q03 `q03-routine-acl.sql`: explicit ACL or built-in default ACL baseline.
+- Q04 `q04-schema-acl.sql`: schema ownership and ACL.
+- Q05 `q05-role-membership.sql`: direct role membership and role attributes.
+- Q06 `q06-relation-rls.sql`: relation ownership and RLS posture.
+- Q07 `q07-policy-inventory.sql`: policy command, role, USING and WITH CHECK metadata.
+- Q08 `q08-trigger-bindings.sql`: trigger state and trigger-function identity/security metadata.
 
-## Files
-- `p9.6/catalog/README.md`: execution boundary and query inventory.
-- `p9.6/catalog/q01-target-session.sql`: target/session posture.
-- `p9.6/catalog/q02-routine-inventory.sql`: routine identity and security metadata.
-- `p9.6/catalog/q03-routine-acl.sql`: explicit/default ACL baseline with caveats.
-- `p9.6/catalog/q04-schema-acl.sql`: schema ownership and ACL.
-- `test/p9.6-catalog-static-safety.test.mjs`: lexical static guard over the query files.
+## Static source guard
+`test/p9.6-catalog-static-safety.test.mjs`:
+- requires Q01–Q08;
+- requires one SELECT statement per query file;
+- strips line comments and nested block comments;
+- strips single-quoted and double-quoted text;
+- rejects dollar-quoted bodies, psql meta-commands, known mutation/admin/procedural keywords and backslash commands;
+- requires exactly one terminal semicolon;
+- includes lexical bypass-shape assertions.
 
-## Safety model
-The static guard is a source lint, not a SQL parser or proof of semantic read-only behavior. It strips comments and quoted literals for keyword scanning, requires SELECT/WITH as the first token, rejects known mutation/administrative keywords, rejects psql meta-commands, and checks statement terminators. Manual review and database-role enforcement remain mandatory.
+This is a conservative lexical guard, not a PostgreSQL parser or proof of semantic read-only behavior. It does not establish that a SELECT cannot invoke a side-effecting function. Current query files are manually constrained to catalog expressions and built-in metadata functions; manual review, privilege restriction and read-only transaction remain mandatory.
 
-## PostgreSQL compatibility
-The initial query set targets PostgreSQL 17, matching the disposable service image in the existing P9.6 workflow. Q01 uses catalog fields available in PostgreSQL 17. Do not run it against another major version without compatibility review.
+## Compatibility and evidence limits
+- Target version: PostgreSQL 17.
+- Query scope currently names `public`, `private` and `mta_internal`; verify schemas against exact target before execution.
+- Q03 does not fully resolve per-creator/per-schema `pg_default_acl` overlays or transitive role membership; Q11/Q13 remain necessary.
+- Q05 reports direct memberships; transitive effective access requires a separate graph closure/effective privilege analysis.
+- Q06 reports relation RLS flags and inheritance parent; it does not prove policy semantics.
+- Q07 is policy catalog evidence, not runtime enforcement proof.
+- Q08 lists internal and user triggers; expected trigger set must be reconciled with reviewed source.
+- Missing catalog rows may reflect visibility limits.
 
-## Important caveats
-- Q03 expands explicit function ACL or PostgreSQL's built-in default ACL when proacl is NULL. It does not fully calculate per-creator/per-schema pg_default_acl overlays or transitive membership. Q11/Q13 are still required.
-- Catalog visibility is permission-dependent. Missing rows cannot be interpreted as absence without a completeness check.
-- Query results are Tier C only when run against an exact, independently verified disposable target and preserved with provenance.
-- Existing `.github/workflows/p9.6-local-reconciliation.yml` is mutating and must not be used as a catalog-only runner.
-
-## Execution status
-Static source files created: yes.
-Static test execution: not run.
-Database connection/query execution: not run.
-Migration replay/workflow dispatch: not run.
-Production access/write/deployment: not performed.
+## Execution boundary
+No DB connection, SQL execution, workflow dispatch, migration replay, production access/write or deployment is authorized by these files. Existing `.github/workflows/p9.6-local-reconciliation.yml` remains a mutating Lane T workflow, not a Lane C catalog runner.
