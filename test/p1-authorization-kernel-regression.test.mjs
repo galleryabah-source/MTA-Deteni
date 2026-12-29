@@ -29,6 +29,8 @@ assert.match(api,/return denyAuthorization\("SCOPE_DENIED"\)/);
 assert.doesNotMatch(api,/if\(role==="OWNER"\|\|role==="ADMIN"\) return allowAuthorization\(\)/);
 assert.match(api,/\.eq\("scope_id",requestedScopeId\)/);
 assert.match(api,/\.eq\("active",true\)\.maybeSingle\(\)/);
+assert.match(api,/if\(method!=="POST" && currentScopeId && requestedScopeId!==currentScopeId\)/);
+assert.match(api,/RESOURCE_SCOPE_REBIND_DENIED/);
 assert.match(api,/return denyAuthorization\("SCOPE_REQUIRED"\)/);
 assert.match(api,/return allowAuthorization\(\)/);
 
