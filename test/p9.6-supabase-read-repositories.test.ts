@@ -120,9 +120,18 @@ test("P9.6 invalid cursor is rejected before query execution", async () => {
   assert.equal(client.queries.length, 0);
 });
 
-test("P9.6 adapter binds every scoped read to the verified actor", async () => {\n  const { client, repositories } = fixture();\n  await assert.rejects(() => repositories.detainees.listPage({\n    context: { actorId: "44444444-4444-4444-8444-444444444444" as never, scopeId: SCOPE as never }, pageSize: 20,\n  }), /MTA_READ_ACTOR_CONTEXT_MISMATCH/);\n  assert.equal(client.queries.length, 0);\n});\n\ntest("P9.6 invalid actor and scope identifiers are rejected", async () => {
+test("P9.6 adapter binds every scoped read to the verified actor", async () => {
   const { client, repositories } = fixture();
-  const invalid = new FakeSupabase();\n  assert.throws(() => createMtaSupabaseReadRepositories({ client: invalid, actorId: "not-a-uuid" as never }), /MTA_ACTOR_ID_INVALID/);
+  await assert.rejects(() => repositories.detainees.listPage({
+    context: { actorId: "44444444-4444-4444-8444-444444444444" as never, scopeId: SCOPE as never }, pageSize: 20,
+  }), /MTA_READ_ACTOR_CONTEXT_MISMATCH/);
+  assert.equal(client.queries.length, 0);
+});
+
+test("P9.6 invalid actor and scope identifiers are rejected", async () => {
+  const { client, repositories } = fixture();
+  const invalid = new FakeSupabase();
+  assert.throws(() => createMtaSupabaseReadRepositories({ client: invalid, actorId: "not-a-uuid" as never }), /MTA_ACTOR_ID_INVALID/);
   await assert.rejects(() => repositories.detainees.listPage({
     context: { actorId: ACTOR as never, scopeId: "invalid" as never }, pageSize: 20,
   }), /MTA_SCOPE_ID_INVALID/);
