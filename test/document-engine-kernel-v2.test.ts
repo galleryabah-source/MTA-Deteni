@@ -20,7 +20,7 @@ function fixture(seed: DocumentKernelRecord = initial) {
     enqueueOutbox: async event => { outbox.push(event); },
     nextId: () => `event-${++serial}`,
   };
-  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z" });
+  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z", validateForGeneration: async () => {}, verifyPrivateArtifact: async () => true });
   return { kernel, get document(){return document;}, audits, outbox, get transactionCount(){return transactionCount;} };
 }
 const command = (type:"VALIDATE"|"GENERATE"|"SUBMIT_REVIEW"|"APPROVE"|"FINALIZE",expectedRevision:number,payload:Readonly<Record<string,unknown>>={}) => ({commandId:`cmd-${type}`,documentId:"doc-1",type,expectedRevision,payload});
@@ -60,6 +60,20 @@ test("document kernel enforces segregation of duties and artifact integrity inpu
  await f.kernel.execute({...actor,idempotencyKey:"idem-3"},command("GENERATE",1,{artifactSha256:"c".repeat(64),artifactObjectId:"obj"}));
  await f.kernel.execute({...actor,idempotencyKey:"idem-4"},command("SUBMIT_REVIEW",2));
  await assert.rejects(()=>f.kernel.execute({...actor,idempotencyKey:"idem-5"},command("APPROVE",3)),{code:"FORBIDDEN_SCOPE"});
+});
+
+
+test("document kernel blocks generation when private storage verification fails",async()=>{
+ const f=fixture();
+ const kernel = new DocumentEngineKernel({ transaction: async work => work({
+   getDocument: async id => f.document?.id===id?f.document:null,
+   saveDocument: async value => { (f as any)._document=value; },
+   getIdempotency: async () => null, saveIdempotency: async () => {},
+   appendAudit: async () => {}, enqueueOutbox: async () => {}, nextId: () => "event-1",
+ }), authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z",
+ validateForGeneration: async () => {}, verifyPrivateArtifact: async () => false });
+ await kernel.execute(actor,command("VALIDATE",0));
+ await assert.rejects(()=>kernel.execute({...actor,idempotencyKey:"verify-fail"},command("GENERATE",1,{artifactSha256:"c".repeat(64),artifactObjectId:"missing"})),{code:"INTEGRITY_FAILURE"});
 });
 
 test("document SHA-256 is stable and canonical across object key order",()=>{
