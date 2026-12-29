@@ -1,11 +1,33 @@
--- Q08: trigger bindings and function security metadata (PostgreSQL 17; SELECT only)
+-- Q08: trigger bindings, decoded event metadata and function security (PostgreSQL 17; SELECT only)
 SELECT
   n.nspname AS schema_name,
   c.relname AS relation_name,
   trigger.tgname AS trigger_name,
-  trigger.tgenabled AS enabled_state,
+  CASE trigger.tgenabled
+    WHEN 'O' THEN 'origin_or_local'
+    WHEN 'D' THEN 'disabled'
+    WHEN 'R' THEN 'replica'
+    WHEN 'A' THEN 'always'
+    ELSE 'unknown'
+  END AS enabled_state,
   trigger.tgisinternal AS is_internal,
   trigger.tgtype AS trigger_type_bits,
+  (trigger.tgtype & 1) = 1 AS fires_per_row,
+  CASE
+    WHEN (trigger.tgtype & 64) = 64 THEN 'INSTEAD OF'
+    WHEN (trigger.tgtype & 2) = 2 THEN 'BEFORE'
+    ELSE 'AFTER'
+  END AS trigger_timing,
+  ARRAY_REMOVE(ARRAY[
+    CASE WHEN (trigger.tgtype & 4) = 4 THEN 'INSERT' END,
+    CASE WHEN (trigger.tgtype & 8) = 8 THEN 'DELETE' END,
+    CASE WHEN (trigger.tgtype & 16) = 16 THEN 'UPDATE' END,
+    CASE WHEN (trigger.tgtype & 32) = 32 THEN 'TRUNCATE' END
+  ], NULL) AS trigger_events,
+  trigger.tgdeferrable AS is_deferrable,
+  trigger.tginitdeferred AS initially_deferred,
+  trigger.tgconstraint AS constraint_oid,
+  trigger.tgnargs AS argument_count,
   function_ns.nspname AS function_schema,
   function_proc.proname AS function_name,
   pg_catalog.pg_get_function_identity_arguments(function_proc.oid) AS identity_arguments,
