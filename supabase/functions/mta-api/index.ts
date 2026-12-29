@@ -194,10 +194,11 @@ Deno.serve(async(req)=>{
       if(kind==="ACTIVITY"&&!new Set(["OWNER","ADMIN","EDITOR","HEALTHCARE","REVIEWER","AUDITOR"]).has(role)) return json(req,{ok:false,error:"RBAC_ACTIVITY_NOTE_ACCESS_DENIED",role},403);
       const target=await admin.from("mta_detainees").select("id,scope_id,status").eq("id",targetId).maybeSingle();
       if(target.error||!target.data) return json(req,{ok:false,error:"DETAINEE_NOT_FOUND"},404);
-      if(!new Set(["OWNER","ADMIN"]).has(role)){
-        const membership=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("scope_id",target.data.scope_id).eq("active",true).maybeSingle();
-        if(membership.error||!membership.data) return json(req,{ok:false,error:"DETAINEE_SCOPE_DENIED"},403);
-      }
+      // Role grants note capability; active membership grants access to this detainee scope.
+      // OWNER and ADMIN are not global-scope principals.
+      const membership=await admin.from("mta_profile_scopes").select("scope_id")
+        .eq("profile_id",user.id).eq("scope_id",target.data.scope_id).eq("active",true).maybeSingle();
+      if(membership.error||!membership.data) return json(req,{ok:false,error:"DETAINEE_SCOPE_DENIED"},403);
       if(req.method==="GET"){
         const table=kind==="HEALTH"?"mta_detainee_health_records":"mta_detainee_activity_notes";
         // Return only fields required by the history UI; do not expose internal scope,

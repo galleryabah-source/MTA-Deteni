@@ -130,34 +130,58 @@ begin
     and findings='Synthetic integration finding';
   if v_count<>1 then raise exception 'DNOTE_TEST_HEALTH_READBACK_MISSING'; end if;
 
-  -- OWNER bypasses scope membership but remains attributable in audit/outbox.
+  -- OWNER and ADMIN require active membership just like every other scoped actor.
+  insert into public.mta_profile_scopes(profile_id,scope_id,active) values
+    (v_owner,v_scope,true),(v_admin,v_scope,true);
+
   v_key := 'notes-owner-'||txid_current();
   v_result := public.mta_create_detainee_note_transaction(
-    v_key,repeat('1',64),'ACTIVITY',v_other_detainee,'ACTIVITY','Synthetic OWNER note',
+    v_key,repeat('1',64),'ACTIVITY',v_detainee,'ACTIVITY','Synthetic OWNER note',
     null,'','',now(),v_owner,'req-notes-owner-test','corr-notes-owner-test');
   if coalesce((v_result->>'ok')::boolean,false) is not true then
-    raise exception 'DNOTE_TEST_OWNER_WRITE_FAILED';
+    raise exception 'DNOTE_TEST_OWNER_SCOPED_WRITE_FAILED';
   end if;
   if not exists(select 1 from public.mta_detainee_activity_notes
     where id=(v_result#>>'{row,id}')::uuid and actor_user_id=v_owner
-      and detainee_id=v_other_detainee) then
-    raise exception 'DNOTE_TEST_OWNER_SCOPE_BYPASS_OR_READBACK_FAILED';
+      and detainee_id=v_detainee) then
+    raise exception 'DNOTE_TEST_OWNER_SCOPED_READBACK_FAILED';
   end if;
 
-  -- ADMIN also bypasses scope membership for a health record.
   v_key := 'notes-admin-'||txid_current();
   v_result := public.mta_create_detainee_note_transaction(
-    v_key,repeat('2',64),'HEALTH',v_other_detainee,null,'Synthetic ADMIN finding',
+    v_key,repeat('2',64),'HEALTH',v_detainee,null,'Synthetic ADMIN finding',
     'OBSERVATION','Synthetic action','Synthetic follow-up',now(),v_admin,
     'req-notes-admin-test','corr-notes-admin-test');
   if coalesce((v_result->>'ok')::boolean,false) is not true then
-    raise exception 'DNOTE_TEST_ADMIN_WRITE_FAILED';
+    raise exception 'DNOTE_TEST_ADMIN_SCOPED_WRITE_FAILED';
   end if;
   if not exists(select 1 from public.mta_detainee_health_records
     where id=(v_result#>>'{row,id}')::uuid and examiner_user_id=v_admin
-      and detainee_id=v_other_detainee) then
-    raise exception 'DNOTE_TEST_ADMIN_SCOPE_BYPASS_OR_READBACK_FAILED';
+      and detainee_id=v_detainee) then
+    raise exception 'DNOTE_TEST_ADMIN_SCOPED_READBACK_FAILED';
   end if;
+
+  -- Neither OWNER nor ADMIN may write into a scope without active membership.
+  begin
+    perform public.mta_create_detainee_note_transaction(
+      'notes-owner-cross-scope-'||txid_current(),repeat('3',64),'ACTIVITY',v_other_detainee,
+      'ACTIVITY','Synthetic denied OWNER note',null,'','',now(),v_owner,
+      'req-owner-cross-scope','corr-owner-cross-scope');
+    raise exception 'DNOTE_TEST_OWNER_CROSS_SCOPE_NOT_REJECTED';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error not like '%DNOTE_SCOPE_DENIED%' then raise; end if;
+  end;
+  begin
+    perform public.mta_create_detainee_note_transaction(
+      'notes-admin-cross-scope-'||txid_current(),repeat('4',64),'HEALTH',v_other_detainee,
+      null,'Synthetic denied ADMIN finding','OBSERVATION','','',now(),v_admin,
+      'req-admin-cross-scope','corr-admin-cross-scope');
+    raise exception 'DNOTE_TEST_ADMIN_CROSS_SCOPE_NOT_REJECTED';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error not like '%DNOTE_SCOPE_DENIED%' then raise; end if;
+  end;
 
 
   -- EDITOR with an active matching scope can create an activity note.
