@@ -108,14 +108,26 @@ function settingsTab(id){
   document.querySelectorAll('.mta-admin-panel').forEach(x=>x.classList.toggle('active',x.dataset.panel===id));
   try{sessionStorage.setItem('mta-admin-settings-tab',id)}catch{}
 }
-function settings(){
+async function settings(){
   const d=ensure();
   installSettingsStyle();
   const app=document.querySelector('#appView');
   if(!app)return;
-  if(!['OWNER','ADMIN'].includes(String(d.adminSettings.role||'').toUpperCase())){
-    app.innerHTML=shell('Pengaturan','Akses dibatasi untuk Administrator.',
-      '<div class="p6card"><div class="notice p6danger">ADMIN ONLY · Role saat ini: '+E(d.adminSettings.role||'UNSET')+'</div></div>');
+  // In production, authorization identity must come from the authenticated
+  // server-side /me profile. Never trust adminSettings.role from local state.
+  let effectiveRole=String(d.adminSettings.role||'').toUpperCase();
+  if(window.mtaProductionStateAdapter?.isProduction?.()===true){
+    effectiveRole='';
+    try{
+      const identity=await window.mtaProductionApi?.get?.('me');
+      effectiveRole=String(identity?.profile?.role||'').toUpperCase();
+    }catch{
+      effectiveRole='';
+    }
+  }
+  if(!['OWNER','ADMIN'].includes(effectiveRole)){
+    app.innerHTML=shell('Pengaturan','Akses dibatasi untuk OWNER atau Administrator.',
+      '<div class="p6card"><div class="notice p6danger">ADMIN ONLY · Role terverifikasi: '+E(effectiveRole||'UNVERIFIED')+'</div></div>');
     return;
   }
 
