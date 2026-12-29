@@ -276,3 +276,25 @@ Patch-level spot checks confirm a material mismatch between PR #345's safety des
 - The admin settings change is a client-side gate improvement, not a replacement for server-side authorization. Server enforcement and scope membership must remain authoritative.
 
 Disposition: keep PR #345 Draft/open; update its description to accurately disclose executable source/test changes, and complete review of the 132-file diff before any merge. No PR metadata was changed in this continuation.
+
+
+## 13. P0 generic detainee scope-rebinding defect and remediation (2026-12-29)
+
+A patch-level review of PR #347 identified a scope integrity defect in `authorizeGenericMutation`:
+- For resource `detainees`, the previous PR #347 patch derived `requestedScopeId` from `body.scope_id` before falling back to the persisted `current.scope_id`.
+- For PATCH, this could authorize a request based on membership in the new scope without proving membership in the detainee's existing scope, creating a potential cross-scope rebind path through the generic mutation route.
+- The generic mutation route must not perform scope transfer. A cross-scope transfer, if a business requirement exists, must be a separate domain workflow with explicit source and destination authorization, atomic state transition, audit and regression coverage.
+
+### Remediation committed to PR #347 branch
+- Branch: `fix/p96-owner-admin-scope-membership-2026-12-29`
+- Commit 1: `130af5b849ef99e50ba1418cff8ed640fb2ee323` — deny PATCH when requested scope differs from the persisted detainee scope.
+- Commit 2: `03ca7398008155f254044f9add0f72092991fab2` — add regression assertions for the rebind denial.
+- Verified both guard and regression assertions are present on the branch.
+- Exact-head workflow lookup for `03ca7398008155f254044f9add0f72092991fab2` returned no runs at verification time. CI is pending/not yet evidenced; no PASS claim.
+- PR #347 remains Draft/open/unmerged. No migration or production operation was executed.
+
+### Remaining acceptance
+- Execute behavioral tests for POST, same-scope PATCH, cross-scope PATCH denial, missing scope, and membership revocation.
+- Verify the generic mutation RPC cannot alter `scope_id` through alternate payload aliases or indirect fields.
+- Reconcile source-level assertions with an isolated PostgreSQL test of persisted scope invariants.
+- Keep production readiness NO-GO until all required gates are evidenced.
