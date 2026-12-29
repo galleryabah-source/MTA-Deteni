@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/**"
+      - ".github/workflows/p9.6-local-reconciliation.yml"
       - "scripts/p9.6-*"
       - "p9.6/**"
       - "test/p9.6-*"
