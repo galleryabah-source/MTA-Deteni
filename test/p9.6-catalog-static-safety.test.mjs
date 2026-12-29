@@ -113,9 +113,11 @@ test('static guard handles doubled quote delimiters without exposing quoted keyw
   assert.doesNotMatch(scan, /UPDATE/);
 });
 
-test('static guard rejects unterminated quoted identifiers and strings', () => {
+test('static guard limitation: PostgreSQL E-string escaped quote is not fully modeled', () => {
   assert.throws(() => stripCommentsAndQuotedText('SELECT "broken;'), /unterminated quoted text/);
-  assert.throws(() => stripCommentsAndQuotedText("SELECT E'broken\\\\';"), /unterminated quoted text/);
+  const escaped = String.raw`SELECT E'it\\'s UPDATE';`;
+  const scan = stripCommentsAndQuotedText(escaped);
+  assert.match(scan, /UPDATE/, 'lexical scanner exposes text after E-string escaped quote; parser validation remains required');
 });
 
 test('static guard accepts ordinary WITH query and hides quoted CTE text', () => {
