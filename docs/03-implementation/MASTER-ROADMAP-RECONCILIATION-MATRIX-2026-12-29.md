@@ -503,3 +503,10 @@ This section maps the uploaded Pengerjaan V.01 architecture contract to the actu
 - The production adapter now loads/saves admin configuration with an explicit selected scope, auto-selects only when exactly one active scope exists, clears a stale selection after membership revocation, and keeps admin configuration optional for operational hydration when no selection is available. Admin settings UI exposes the active-scope selector.
 - Added regression contract assertions for the API route, adapter propagation, and selector. This is source-level remediation only; current expanded PR #357 exact-head CI is running and has not yet certified this additional change. Its earlier 12/12 evidence applies only to prior head `c0d3464df26126d1f95ee469032b823772da73b3`.
 - P9.4 combined review remains OPEN until exact-head checks pass and PRs #347/#348/#349/#357 are reviewed together. No merge or production action. Migration Freeze TRUE; production writes OFF; AI OFF.
+
+
+### 17.6 P9.4 active-scope record state is now part of the authorization check (2026-12-29)
+- Further review found that the earlier `resolveActiveWriteScope` helper verified active profile membership but did not verify `mta_scopes.active=true`. The generic scoped-mutation guard had the same omission. An actor with a still-active membership could therefore present an inactive scope identifier.
+- Expanded PR #357 head `ccbe36c6c9ae97aaaaafd54e66963fa6f3e93053` adds a shared `verifyActiveScope` check and applies it both to explicit/inferred create scope resolution and generic scoped mutations. Inactive scope records now fail closed as `SCOPE_DENIED`; lookup failures remain distinct.
+- Added a regression contract assertion for active-scope validation. Exact-head CI has just been triggered and is pending; do not claim certification until all required checks complete.
+- This closes a source-level authorization gap without a database schema change. No merge or production action. Migration Freeze TRUE; production writes OFF; AI OFF.
