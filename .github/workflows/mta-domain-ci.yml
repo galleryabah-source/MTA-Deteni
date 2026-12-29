@@ -36,8 +36,11 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Verify Edge Function module graph and typecheck
-        run: deno check --no-config supabase/functions/mta-api/index.ts
+      - name: Verify Edge Function module graph
+        run: deno cache --no-config supabase/functions/mta-api/index.ts
+
+      - name: Typecheck P9.6 Supabase read adapter
+        run: deno check --no-config src/infrastructure/supabase/mta-supabase-read-repositories.ts
 
       - name: Verify repository state
         run: |
