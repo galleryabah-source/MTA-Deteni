@@ -478,3 +478,12 @@ This section maps the uploaded Pengerjaan V.01 architecture contract to the actu
 - P9.4 remains under feature-branch review. PR #357's previous 12/12 CI evidence applies only to its exact head `c0d3464df26126d1f95ee469032b823772da73b3`; later documentation or other PR heads do not inherit that result.
 - P9.5 database integration is isolated to disposable PostgreSQL and is pending the exact-head CI result of PR #358.
 - Main remains at `27e194071b0980135504f363fad2f4a10834e6a1`. No merge, deployment, production DDL/DML, or production write occurred. Migration Freeze TRUE; production writes OFF; AI OFF.
+
+
+### 17.3 P9.5 PostgreSQL integration exposed a verifier defect (2026-12-29)
+- First database-backed execution in PR #358 (head `3612cc904a608d9085a9f35bd2786900d7e2a396`) failed at the valid-chain check with `AUDIT_SEQUENCE_GAP_OR_REORDER` for sequence 8. All migrations replayed, the detainee-notes PostgreSQL/RLS integration passed, and controlled non-production scope provisioning passed before the P9.5 gate.
+- Root cause: PostgreSQL `nextval()` allocation is non-transactional. Values consumed by rolled-back test transactions or unused reservations are not reused. The existing verifier incorrectly required active epoch values to equal a contiguous counter beginning at 1, treating legitimate gaps as tampering.
+- Security distinction: a sequence gap is not itself an integrity failure. The authoritative checks are positive sequence values in strictly increasing order, required sequence presence for every active-epoch event, and uninterrupted `previous_hash` plus canonical event-hash verification.
+- PR #358 now carries a draft forward-only verifier correction migration `20261229123000_mta_audit_sequence_gap_tolerance_v1.sql`, plus integration cases that deliberately burn sequence values before/between committed events, prove valid hash-link verification, require missing active sequence detection, assert immutable UPDATE/DELETE, detect tampering, restore the synthetic row, and re-verify the chain.
+- This migration has not been applied to any shared or production database. It is replayed only by disposable PostgreSQL CI on the feature branch. Exact-head validation for PR #358 is pending.
+- P9.5 remains NOT CERTIFIED until the corrected exact-head PostgreSQL integration and all required CI pass, followed by independent review. Migration Freeze TRUE; production writes OFF; AI OFF.
