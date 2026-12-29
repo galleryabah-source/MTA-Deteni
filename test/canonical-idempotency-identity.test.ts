@@ -69,5 +69,7 @@ test("canonical request serialization rejects cycles and non-JSON values", () =>
   assert.throws(() => createCanonicalIdempotencyIdentity({ ...base, request: cyclic }), /IDEMPOTENCY_REQUEST_CYCLE/);
   assert.throws(() => createCanonicalIdempotencyIdentity({ ...base, request: { missing: undefined } }), /IDEMPOTENCY_REQUEST_VALUE_UNSUPPORTED/);
   assert.throws(() => createCanonicalIdempotencyIdentity({ ...base, request: { amount: Number.NaN } }), /IDEMPOTENCY_REQUEST_NUMBER_INVALID/);
+  const sparse = new Array(2);
+  assert.throws(() => createCanonicalIdempotencyIdentity({ ...base, request: { values: sparse } }), /IDEMPOTENCY_REQUEST_VALUE_UNSUPPORTED/);
   assert.throws(() => createCanonicalIdempotencyIdentity({ ...base, request: { createdAt: new Date() } }), /IDEMPOTENCY_REQUEST_OBJECT_UNSUPPORTED/);
 });
