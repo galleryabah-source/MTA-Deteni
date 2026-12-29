@@ -28,7 +28,7 @@ for (const [name, source] of [
   const start = runtime.indexOf(source);
   assert.notEqual(start, -1, `missing function: ${source}`);
   const next = runtime.slice(start, start + 700);
-  assert.match(next, new RegExp(`assertProductionDocumentCapability\\('${name}'\\)`), `missing production guard: ${name}`);
+  assert.ok(next.includes(`assertProductionDocumentCapability('${name}')`), `missing production guard: ${name}`);
 }
 
 assert.match(adapter, /const PRODUCTION_MUTATIONS_ENABLED=false/);
