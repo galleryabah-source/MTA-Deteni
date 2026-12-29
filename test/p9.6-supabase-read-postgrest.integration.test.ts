@@ -7,7 +7,8 @@ import {
 } from "../src/infrastructure/supabase/mta-supabase-read-repositories.js";
 
 const BASE_URL = process.env.P9_6_POSTGREST_URL ?? "http://127.0.0.1:3000";
-const JWT_SECRET = process.env.P9_6_POSTGREST_JWT_SECRET ?? "";\nconst integrationEnabled = BASE_URL.startsWith("http://127.0.0.1:") && JWT_SECRET.length >= 32;
+const JWT_SECRET = process.env.P9_6_POSTGREST_JWT_SECRET ?? "";
+const integrationEnabled = BASE_URL.startsWith("http://127.0.0.1:") && JWT_SECRET.length >= 32;
 const ACTOR_A = "11111111-1111-4111-8111-111111111111";
 const ACTOR_B = "44444444-4444-4444-8444-444444444444";
 const ACTOR_INACTIVE = "99999999-9999-4999-8999-999999999999";
