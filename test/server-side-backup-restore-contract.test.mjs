@@ -13,6 +13,7 @@ assert.match(api,/resource==="backup-restore"&&req\.method==="POST"/);
 assert.match(api,/mta_restore_backup_transaction/);
 assert.match(api,/RBAC_BACKUP_RESTORE_DENIED/);
 assert.match(api,/BACKUP_FINGERPRINT_MISMATCH/);
+assert.doesNotMatch(api,/admin\.from\("mta_audit_events"\)\.insert\(\{action:"BACKUP_RESTORE"/,"restore audit is written once by the canonical SQL transaction, not duplicated by Edge API");
 assert.match(api,/resource==="audit-event"/);
 assert.match(api,/const TABLES=new Set\(\["detainees","placements","movements","leaves","documents","blocks","rooms","audit","audit-event"\]\)/);
 
