@@ -103,19 +103,22 @@ grant select on all tables in schema p9_6_it to authenticated;
 insert into p9_6_it.mta_profiles(id,role,display_name,active,must_change_password)
 values
  ('11111111-1111-4111-8111-111111111111','EDITOR','Synthetic Actor A',true,false),
- ('44444444-4444-4444-8444-444444444444','VIEWER','Synthetic Actor B',true,false),\n ('99999999-9999-4999-8999-999999999999','VIEWER','Synthetic Inactive Actor',false,false);
+ ('44444444-4444-4444-8444-444444444444','VIEWER','Synthetic Actor B',true,false),
+ ('99999999-9999-4999-8999-999999999999','VIEWER','Synthetic Inactive Actor',false,false);
 
 insert into p9_6_it.mta_scopes(id,code,name,active)
 values
  ('22222222-2222-4222-8222-222222222222','SCOPE-A','Synthetic Scope A',true),
  ('55555555-5555-4555-8555-555555555555','SCOPE-B','Synthetic Scope B',true),
- ('77777777-7777-4777-8777-777777777777','SCOPE-X','Synthetic Inactive Scope',false),\n ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SCOPE-C','Synthetic Scope C',true);
+ ('77777777-7777-4777-8777-777777777777','SCOPE-X','Synthetic Inactive Scope',false),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SCOPE-C','Synthetic Scope C',true);
 
 insert into p9_6_it.mta_profile_scopes(profile_id,scope_id,active)
 values
  ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',true),
  ('44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555',true),
- ('11111111-1111-4111-8111-111111111111','77777777-7777-4777-8777-777777777777',true),\n ('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+ ('11111111-1111-4111-8111-111111111111','77777777-7777-4777-8777-777777777777',true),
+ ('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 
 insert into p9_6_it.mta_detainees(id,nid,code,name,nationality,status,scope_id,entry_year,metadata,created_at,updated_at)
 values
