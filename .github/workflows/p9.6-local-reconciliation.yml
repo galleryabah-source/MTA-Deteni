@@ -10,6 +10,8 @@ on:
       - "p9.6/**"
       - "test/p9.6-*"
       - "test/qr-detainee-notes-postgres-integration.sql"
+      - "test/p9.6-backup-restore-postgres-integration.sql"
+      - "supabase/operations/mta_backup_restore_transaction_v1.sql"
       - "src/application/database-adapter-contract.ts"
       - "src/infrastructure/database/p9.6-database-adapter.ts"
 
@@ -70,6 +72,10 @@ jobs:
           echo LOCAL_REPLAY_SUCCESS > artifacts/p9.6/local-replay-success.txt
       - name: Run detainee note transaction and RLS integration gate (disposable PostgreSQL only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f test/qr-detainee-notes-postgres-integration.sql
+      - name: Install backup/restore operation in disposable PostgreSQL only
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/operations/mta_backup_restore_transaction_v1.sql
+      - name: Run backup/restore immutable audit integration gate (disposable PostgreSQL only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f test/p9.6-backup-restore-postgres-integration.sql
       - name: Run controlled non-production scope provisioning rehearsal
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f p9.6/controlled-scope-provisioning.sql
