@@ -4,7 +4,7 @@ Date: 2026-12-29
 Baseline: `0f8b79855955b40d4ef1e78b6cdf290c289fcf5f`  
 Working branch: `fix/wp-d-idempotency-inprogress-failclosed-2026-12-29`  
 Related PR: #343 (draft; no merge authorization)  
-Status: DESIGN DECISION RECORDED / IMPLEMENTATION BLOCKED BY MIGRATION FREEZE / PRODUCTION NO-GO
+Status: DESIGN RECORDED / PURE IDENTITY HELPER ADDED / NOT WIRED TO MUTATION PATH / CI PENDING / PRODUCTION NO-GO
 
 ## 1. Purpose and boundary
 
@@ -110,7 +110,7 @@ Do not persist a terminal FAILED state for a transaction that has fully rolled b
 
 ## 8. Required remediation sequence
 
-1. **WP-D.3A — Identity envelope:** implement pure canonicalization and digest tests in an isolated branch; no SQL.
+1. **WP-D.3A — Identity envelope:** source helper and unit tests have been added on this branch (`src/application/canonical-idempotency-identity.ts`, `test/canonical-idempotency-identity.test.ts`). The helper binds principal, scope, command, aggregate, key and canonical request hash. CI/typecheck has not yet been observed on this new head, and the helper is not yet wired into mutation routes or durable stores.
 2. **WP-D.3B — Runtime boundary classification:** explicitly mark `MtaApplicationServices` as either a supported runtime path with mandatory transaction-bound durable stores, or a contract/test harness not used by production routes.
 3. **WP-D.3C — Replay contract:** define typed response snapshots and deterministic replay tests.
 4. **WP-D.3D — SQL remediation proposal:** prepare reviewed migration diffs for actor/scope validation before replay, identity binding, and wrapper provenance. Do not apply while migration freeze is active.
@@ -140,4 +140,4 @@ Do not persist a terminal FAILED state for a transaction that has fully rolled b
 - No database connection, DDL/DML, migration apply, Auth/Storage setting change, production deployment or merge was performed.
 - PR #343 remains draft.
 
-**Current WP-D.3 status:** design contract recorded; code implementation and live database proof remain blocked by governance and missing non-production runtime evidence.
+**Current WP-D.3 status:** design contract recorded and the pure identity helper/test source added. Runtime integration, typed replay snapshots, SQL remediation, and live database proof remain open. The latest commits have no reported CI runs/status checks yet; do not infer tests passed.
