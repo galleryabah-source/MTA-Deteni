@@ -388,3 +388,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - The earlier note about NULL → detainee on generic related-resource PATCH is qualified: current `MUTATION_ROLE_POLICY` denies `placements PATCH` before the scope helper runs (`RESOURCE_ACTION_DENIED`). No reachable generic placements PATCH path was demonstrated.
 - The defensive guard remains in source for future policy changes. Behavioral tests now assert the actual current deny-by-policy behavior. The detainee PATCH rebind tests remain separate and continue to exercise the reachable detainee mutation path.
 - Corrected test commits: `c77a03edf714c59b065ef1c1674139155ed7b143`, `d4320887bbe5c3cd57fd0770bf62388208d2e3aa`. Exact-head CI pending.
+
+
+### Block / Room scope boundary regression coverage
+- PR #347 commit `967a2bd26c65bca073c9656124d94d5cbe0b7702` adds regression checks that Block/Room POST requires active profile-scope membership and forces server-resolved `scope_id` rather than trusting client input.
+- Room POST additionally verifies Block existence, ACTIVE status, and exact scope equality.
+- Generic Block/Room PATCH and DELETE remain denied pending dedicated master-data commands.
+- Exact-head CI is running; certification remains pending.
