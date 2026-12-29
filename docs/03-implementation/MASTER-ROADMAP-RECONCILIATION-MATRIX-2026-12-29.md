@@ -382,3 +382,9 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Commit `9c6c9e9d5a93741c474d55a2d8d3d256bc661eaa` updates the guard to reject all non-POST changes where persisted and requested detainee IDs differ, including NULL → detainee.
 - Commit `3c37965db5a7f6db6eb544aa95c1dff803c481b0` adds a behavioral test for the NULL → detainee denial.
 - Exact-head CI is pending. A prior Domain CI failure on head `4c167a141ffb6a96d2bc792d43012ce6c250a32a` was a test expectation mismatch for an unsupported generic `placements POST`; corrected on subsequent commit to expect `RESOURCE_ACTION_DENIED`. The failed head is not certified.
+
+
+### Correction to related-resource PATCH finding
+- The earlier note about NULL → detainee on generic related-resource PATCH is qualified: current `MUTATION_ROLE_POLICY` denies `placements PATCH` before the scope helper runs (`RESOURCE_ACTION_DENIED`). No reachable generic placements PATCH path was demonstrated.
+- The defensive guard remains in source for future policy changes. Behavioral tests now assert the actual current deny-by-policy behavior. The detainee PATCH rebind tests remain separate and continue to exercise the reachable detainee mutation path.
+- Corrected test commits: `c77a03edf714c59b065ef1c1674139155ed7b143`, `d4320887bbe5c3cd57fd0770bf62388208d2e3aa`. Exact-head CI pending.
