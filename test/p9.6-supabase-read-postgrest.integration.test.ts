@@ -128,6 +128,16 @@ test("P9.6.6 inactive actor cannot read profile or enumerate memberships", async
   assert.deepEqual(memberships.data, [], "database RLS must suppress memberships for an inactive profile");
 });
 
+test("P9.6.6 scope repository returns only active scopes in the actor membership set", async () => {
+  const repoA = repositories(ACTOR_A);
+  const ownScope = await repoA.scopes.getActiveScope({ actorId: ACTOR_A as never, scopeId: SCOPE_A as never });
+  assert.equal(ownScope?.id, SCOPE_A);
+  const otherScope = await repoA.scopes.getActiveScope({ actorId: ACTOR_A as never, scopeId: SCOPE_B as never });
+  assert.equal(otherScope, null);
+  const inactiveScope = await repoA.scopes.getActiveScope({ actorId: ACTOR_A as never, scopeId: SCOPE_INACTIVE as never });
+  assert.equal(inactiveScope, null);
+});
+
 test("P9.6.6 RLS and repository scope checks prevent actor A from reading actor B detainees", async () => {
   const repoA = repositories(ACTOR_A);
   const result = await repoA.detainees.getById(
