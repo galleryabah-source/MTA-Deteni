@@ -154,6 +154,11 @@ function settings(){
 
   const b=d.adminSettings.branding||{};
   const ai=d.adminSettings.aiSettings||{provider:'Gemini',endpoint:'',model:'',apiKey:'',enabled:false};
+  const activeScopes=Array.isArray(d.activeScopes)?d.activeScopes:[];
+  const selectedScopeId=String(d.adminSettings.scopeId||window.__mtaAdminConfigScopeId||'');
+  const adminScopePicker=activeScopes.length>1
+    ? '<div class="p6card" style="margin-bottom:12px"><div class="field"><label>Ruang Lingkup Konfigurasi Administrator</label><select id="p9adminScope" onchange="window.p9selectAdminScope(this.value)"><option value="">Pilih scope aktif</option>'+activeScopes.map(s=>'<option value="'+E(s.id)+'" '+(selectedScopeId===String(s.id)?'selected':'')+'>'+E(s.name||s.code||s.id)+'</option>').join('')+'</select></div><p class="p6mini">Konfigurasi hanya dibaca atau disimpan pada scope yang dipilih dan telah diverifikasi server.</p></div>'
+    : activeScopes.length===1 ? '<div class="notice" style="margin-bottom:12px">Scope konfigurasi: <b>'+E(activeScopes[0].name||activeScopes[0].code||activeScopes[0].id)+'</b></div>' : '<div class="notice p6danger" style="margin-bottom:12px">Tidak ada scope aktif. Konfigurasi administrator tetap terkunci.</div>';
   const tabs=[
     ['system','System'],['security','Security & Governance'],['blocks','Master Blok'],['rooms','Master Kamar'],
     ['catalog','Master Data'],['roomparams','Room Parameter'],['ai','API AI'],['design','Desain Web']
@@ -161,6 +166,7 @@ function settings(){
   const tabHtml='<div class="mta-admin-tabs" role="tablist">'+tabs.map((x,i)=>'<button type="button" class="mta-admin-tab '+(i===0?'active':'')+'" data-tab="'+x[0]+'" onclick="window.p9settingsTab(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>';
 
   const body=
+    adminScopePicker+
     tabHtml+
     '<div class="mta-admin-panel active" data-panel="system"><div class="p6card"><h2>System</h2><div class="formgrid">'+
       '<div class="field"><label>Nama fasilitas</label><input id="p9facility" value="'+E(d.adminSettings.facilityName)+'"></div>'+
@@ -205,6 +211,17 @@ function settings(){
     body
   );
 }
+window.p9selectAdminScope=async scopeId=>{
+  const id=String(scopeId||'').trim();
+  if(!id){toast('Pilih scope aktif terlebih dahulu.');return}
+  try{
+    await window.mtaProductionStateAdapter?.loadAdminConfig?.(id);
+    settings();
+    toast('Konfigurasi scope berhasil dimuat.');
+  }catch(error){
+    toast('Scope konfigurasi ditolak: '+(error?.data?.error||error?.message||'SCOPE_SELECTION_FAILED'));
+  }
+};
 window.p9openSettings=()=>settings();
 window.p9settingsTab=settingsTab;
 window.p9saveAI=async()=>{const d=ensure(),entered=(document.querySelector('#p9aiKey')?.value||'').trim(),result=await window.MTADeteniDomainCommandsV2?.updateAi(d,{provider:document.querySelector('#p9aiProvider')?.value||'Gemini',model:(document.querySelector('#p9aiModel')?.value||'').trim(),endpoint:(document.querySelector('#p9aiEndpoint')?.value||'').trim(),apiKey:entered});if(!result?.ok){toast('Konfigurasi AI ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);document.querySelector('#p9aiKey').value='';toast(entered?'Konfigurasi tersimpan; API key tidak disimpan di browser.':'Konfigurasi tersimpan tanpa API key.')};
