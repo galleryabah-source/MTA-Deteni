@@ -452,3 +452,29 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Important limitation: the Production Readiness Gate workflow's SUCCESS is controlled synthetic CI evidence only. It does not authorize production deployment or prove production readiness. The backup/restore API remains fail-closed under the separate P0 control until the immutable-audit recovery design is implemented and independently certified.
 - PR #357 remains Draft/HOLD for human combined review. Main branch still equals baseline `27e194071b0980135504f363fad2f4a10834e6a1`; no merge or production action occurred.
 - Governance unchanged: Migration Freeze TRUE; production writes OFF; AI OFF; synthetic-only verification boundary maintained.
+
+
+## 17. Reconciliation of Pengerjaan V.01 — P9.2 through P9.5 (2026-12-29)
+
+This section maps the uploaded Pengerjaan V.01 architecture contract to the actual MTA DETENI implementation. The document is treated as a target contract, not as evidence that a control is implemented or certified. Existing canonical Supabase Edge Function architecture is preserved; generic Node variables such as `DATABASE_URL`, `AUTH_SECRET`, and `SESSION_SECRET` are not introduced without an architecture decision because authentication and database access are currently Supabase-native.
+
+| Contract area | Existing implementation/evidence | Current disposition | Remaining gate |
+|---|---|---|---|
+| P9.2 configuration | `docs/03-implementation/P9.2-RUNTIME-CONFIG-CONTRACT-v1.0.md`, shared `supabase/functions/_shared/runtime-config.mjs`, and `test/mta-runtime-config.test.mjs`; fail-fast URL/key/environment validation and dual production-write gate | IMPLEMENTED / SOURCE TESTED | Preserve secrets outside Git/client/logs; runtime environment and deployment evidence remain separate. AI remains OFF and must not become a startup dependency. |
+| P9.3 authentication/session | Forensic audit PR #337 and readiness PR #339; current `mta-login` preserves generic `INVALID_LOGIN`; `mta-api` enforces Edge forced-change gate | NOT CERTIFIED; P93-A01..A05 OPEN | Database-boundary forced-change policy, target-session revocation semantics, truthful revocation response, shared login throttling/audit, credential saga and direct PostgREST/old-token tests. Migration freeze and isolated Auth environment block implementation/certification. |
+| P9.4 authorization | `docs/03-implementation/P9.6-AUTHORIZATION-MATRIX.md`, executable matrix tests, P9.6 source guards and PRs #347–#349; integrated multi-scope UI/API PR #357 exact head previously passed 12/12 configured CI workflows | IMPLEMENTATION IN PROGRESS; REVIEW HOLD | Combined source/migration/RPC review across #347, #348, #349 and #357; do not infer global privilege from OWNER/ADMIN. Preserve exact active scope membership and resource-scope invariants. |
+| P9.5 audit | Hash-chain writer/verifier migration `20260923041000...`, monotonic sequence/epoch migration `20261002040000...`, epoch metadata RLS migration `20261013093000...`, synthetic tamper test and static SQL contract | IMPLEMENTED / PARTIALLY VERIFIED | Database-backed writer/verifier, append ordering, immutable UPDATE/DELETE, tamper detection and recovery test added in PR #358; exact-head PostgreSQL run is pending. |
+
+### 17.1 Important architectural interpretation
+- The uploaded generic environment examples are not copied literally. MTA DETENI uses Supabase Edge Functions; `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and server-only `SUPABASE_SERVICE_ROLE_KEY` are the actual provider-native runtime contract.
+- `APP_ENV` is represented by the canonical `MTA_ENVIRONMENT`; the production write gate requires both `MTA_PRODUCTION_WRITES_ENABLED=true` and `MTA_ENVIRONMENT=PRODUCTION`.
+- Storage, WhatsApp, and AI credentials are not added to the shared loader merely because they appear in the generic blueprint. Each integration remains an optional adapter with separate secret scope and authorization. AI is OFF; missing AI credentials must not prevent core application startup.
+- Authentication and authorization remain separate decisions. The current P9.3 findings must be closed before treating session state as certified; role alone is not operational authority.
+- The audit sequence migration is the canonical ordering boundary for the active chain. Verification must use `audit_sequence`, not client-supplied `occurred_at`, and the PostgreSQL integration evidence in PR #358 is required before P9.5 can be marked fully verified.
+
+### 17.2 Evidence and governance
+- P9.2 source tests are present; no production secrets/configuration were read or changed in this reconciliation.
+- P9.3 remains NOT CERTIFIED. No migration was created/applied to close P93-A01, and no Supabase Auth session semantics were assumed.
+- P9.4 remains under feature-branch review. PR #357's previous 12/12 CI evidence applies only to its exact head `c0d3464df26126d1f95ee469032b823772da73b3`; later documentation or other PR heads do not inherit that result.
+- P9.5 database integration is isolated to disposable PostgreSQL and is pending the exact-head CI result of PR #358.
+- Main remains at `27e194071b0980135504f363fad2f4a10834e6a1`. No merge, deployment, production DDL/DML, or production write occurred. Migration Freeze TRUE; production writes OFF; AI OFF.
