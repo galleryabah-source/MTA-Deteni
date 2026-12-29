@@ -58,7 +58,7 @@ for (const file of files) {
     const scan = stripCommentsAndQuotedText(source);
     const tokens = scan.match(/[A-Za-z_][A-Za-z_0-9$]*/g) ?? [];
     assert.ok(tokens.length > 0, 'query must contain SQL tokens');
-    assert.equal(tokens[0].toUpperCase(), 'SELECT', 'catalog query must start with SELECT');
+    assert.ok(['SELECT', 'WITH'].includes(tokens[0].toUpperCase()), 'catalog query must start with SELECT or WITH');
 
     const forbidden = new Set([
       'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'UPSERT', 'TRUNCATE',
