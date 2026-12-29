@@ -63,6 +63,11 @@ export async function renderCertifiedDocument(input: Readonly<{
   if (!(first instanceof Uint8Array) || first.byteLength === 0 || first.byteLength > maxOutputBytes) {
     throw new Error("DOCUMENT_RENDER_OUTPUT_SIZE_INVALID");
   }
+  const signature = Array.from(first.slice(0, 4));
+  const hasValidSignature = request.template.format === "PDF"
+    ? new TextDecoder().decode(first.slice(0, 5)) === "%PDF-"
+    : signature[0] === 0x50 && signature[1] === 0x4b && signature[2] === 0x03 && signature[3] === 0x04;
+  if (!hasValidSignature) throw new Error("DOCUMENT_RENDER_FORMAT_SIGNATURE_INVALID");
   const second = await renderer.render(request);
   if (!(second instanceof Uint8Array) || sha256(first) !== sha256(second)) {
     throw new Error("DOCUMENT_RENDER_NONDETERMINISTIC");
