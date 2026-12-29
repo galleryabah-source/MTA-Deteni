@@ -11,6 +11,9 @@ const sql=fs.readFileSync("supabase/operations/mta_backup_restore_transaction_v1
 assert.match(api,/resource==="backup"&&req\.method==="GET"/);
 assert.match(api,/resource==="backup-restore"&&req\.method==="POST"/);
 assert.match(api,/mta_restore_backup_transaction/);
+assert.doesNotMatch(api,/admin\.from\("mta_audit_events"\)\.insert\(\{action:"BACKUP_RESTORE"/, "Edge API must not duplicate the RPC-owned restore success audit");
+assert.match(sql,/insert into public\.mta_audit_events[\s\S]*?'BACKUP_RESTORE'/, "restore transaction must own the canonical success audit");
+assert.equal((sql.match(/'BACKUP_RESTORE'/g)||[]).length,1, "restore SQL must emit exactly one canonical success event");
 assert.match(api,/RBAC_BACKUP_RESTORE_DENIED/);
 assert.match(api,/BACKUP_FINGERPRINT_MISMATCH/);
 assert.match(api,/resource==="audit-event"/);
