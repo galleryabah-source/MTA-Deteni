@@ -359,3 +359,11 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - The test is wrapped in a transaction and rolled back. It is wired into the existing P9.6 workflow because the workflow already runs this exact test file after migration replay.
 - New exact-head CI was queued at refresh; no behavioral PASS claim yet. Previous head `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` had 10/10 PASS before the new test was added.
 - PR #347 exact-head workflow refresh is now 8/8 PASS, including Device Regression. This does not substitute for behavioral DB coverage of its generic mutation scope rules.
+
+
+### P11 behavioral PostgreSQL result — exact head `b71b1df8ef606f6b8a1a891e348c5be65f8d516b`
+- P9.6 Local PostgreSQL Reconciliation completed PASS.
+- Job log contains both `P11_MOVEMENT_RPC_ACL_INTEGRATION_PASS` and `P11_MOVEMENT_REPLAY_BEHAVIOR_INTEGRATION_PASS`.
+- Verified scenarios in disposable PostgreSQL: first execution, authorized replay returns same movement ID, movement/placement/outbox/idempotency side effects remain unique, membership-revoked replay is denied, changed request hash is denied, and OWNER without active membership is denied.
+- Full exact-head ten-workflow suite is not yet complete: at refresh P1 Runtime Observation, Static Integration Gate, Feature Verification, P9.6, and NID Concurrency were completed PASS; Domain CI, Device Regression, E2E, P9.13, and Production Readiness were still running or queued.
+- PR #347 exact-head `8f3f8aa9e95fbedca3ef6746f9e65bcea532007d` has 8/8 workflows PASS, including Device Regression.
