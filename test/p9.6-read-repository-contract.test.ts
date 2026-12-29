@@ -35,7 +35,7 @@ test("P9.6 detainee pagination has a bounded stable page contract", () => {
 
 test("P9.6 read ports expose scoped domain queries and no mutation surface", async () => {
   const identity: IdentityReadRepository = {
-    getActiveProfile: async () => null,
+    getCurrentProfile: async () => null,
     listActiveMemberships: async () => [],
   };
   const scopes: ScopeReadRepository = {
@@ -46,8 +46,8 @@ test("P9.6 read ports expose scoped domain queries and no mutation surface", asy
     listPage: async () => ({ items: [], nextCursor: null, hasMore: false }),
   };
 
-  assert.equal(await identity.getActiveProfile(actorId), null);
-  assert.deepEqual(await identity.listActiveMemberships(actorId), []);
+  assert.equal(await identity.getCurrentProfile(), null);
+  assert.deepEqual(await identity.listActiveMemberships(), []);
   assert.equal(await scopes.getActiveScope({ actorId, scopeId }), null);
   assert.equal(await detainees.getById({ actorId, scopeId }, detaineeId), null);
   assert.deepEqual(await detainees.listPage({ context: { actorId, scopeId }, pageSize: 50 }), {
