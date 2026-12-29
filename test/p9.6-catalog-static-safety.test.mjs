@@ -47,7 +47,7 @@ function stripCommentsAndQuotedText(sql) {
 }
 
 test('P9.6 catalog query suite exists and is non-empty', () => {
-  assert.ok(files.length >= 8, 'expected Q01–Q08');
+  assert.equal(files.length, 13, 'expected exactly Q01–Q13');
   for (const file of files) assert.ok(readFileSync(join(root, file), 'utf8').trim().length > 0, file);
 });
 
