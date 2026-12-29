@@ -142,11 +142,11 @@ test('related resource PATCH cannot rebind its detainee',async()=>{
   assert.equal(result.allowed,false);
   assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
 });
-test('generic scoped authorization denies related resource without a target detainee',async()=>{
+test('generic mutation policy denies unsupported related-resource POST before scope resolution',async()=>{
   const result=await authorize(authInput({
     resource:'placements',method:'POST',body:{},
     admin:makeAdmin({detainees:[scopedDetainee],memberships:[member]})
   }));
   assert.equal(result.allowed,false);
-  assert.equal(result.reasonCode,'SCOPE_REQUIRED');
+  assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
 });
