@@ -154,6 +154,11 @@ function settings(){
 
   const b=d.adminSettings.branding||{};
   const ai=d.adminSettings.aiSettings||{provider:'Gemini',endpoint:'',model:'',apiKey:'',enabled:false};
+  const activeScopes=Array.isArray(d.activeScopes)?d.activeScopes:[];
+  const selectedScopeId=String(d.adminSettings.scopeId||window.__mtaAdminConfigScopeId||'');
+  const adminScopePicker=activeScopes.length>1
+    ? '<div class="p6card" style="margin-bottom:12px"><div class="field"><label>Ruang Lingkup Konfigurasi Administrator</label><select id="p9adminScope" onchange="window.p9selectAdminScope(this.value)"><option value="">Pilih scope aktif</option>'+activeScopes.map(s=>'<option value="'+E(s.id)+'" '+(selectedScopeId===String(s.id)?'selected':'')+'>'+E(s.name||s.code||s.id)+'</option>').join('')+'</select></div><p class="p6mini">Konfigurasi hanya dibaca atau disimpan pada scope yang dipilih dan telah diverifikasi server.</p></div>'
+    : activeScopes.length===1 ? '<div class="notice" style="margin-bottom:12px">Scope konfigurasi: <b>'+E(activeScopes[0].name||activeScopes[0].code||activeScopes[0].id)+'</b></div>' : '<div class="notice p6danger" style="margin-bottom:12px">Tidak ada scope aktif. Konfigurasi administrator tetap terkunci.</div>';
   const tabs=[
     ['system','System'],['security','Security & Governance'],['blocks','Master Blok'],['rooms','Master Kamar'],
     ['catalog','Master Data'],['roomparams','Room Parameter'],['ai','API AI'],['design','Desain Web']
@@ -161,6 +166,7 @@ function settings(){
   const tabHtml='<div class="mta-admin-tabs" role="tablist">'+tabs.map((x,i)=>'<button type="button" class="mta-admin-tab '+(i===0?'active':'')+'" data-tab="'+x[0]+'" onclick="window.p9settingsTab(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>';
 
   const body=
+    adminScopePicker+
     tabHtml+
     '<div class="mta-admin-panel active" data-panel="system"><div class="p6card"><h2>System</h2><div class="formgrid">'+
       '<div class="field"><label>Nama fasilitas</label><input id="p9facility" value="'+E(d.adminSettings.facilityName)+'"></div>'+
@@ -205,6 +211,17 @@ function settings(){
     body
   );
 }
+window.p9selectAdminScope=async scopeId=>{
+  const id=String(scopeId||'').trim();
+  if(!id){toast('Pilih scope aktif terlebih dahulu.');return}
+  try{
+    await window.mtaProductionStateAdapter?.loadAdminConfig?.(id);
+    settings();
+    toast('Konfigurasi scope berhasil dimuat.');
+  }catch(error){
+    toast('Scope konfigurasi ditolak: '+(error?.data?.error||error?.message||'SCOPE_SELECTION_FAILED'));
+  }
+};
 window.p9openSettings=()=>settings();
 window.p9settingsTab=settingsTab;
 window.p9saveAI=async()=>{const d=ensure(),entered=(document.querySelector('#p9aiKey')?.value||'').trim(),result=await window.MTADeteniDomainCommandsV2?.updateAi(d,{provider:document.querySelector('#p9aiProvider')?.value||'Gemini',model:(document.querySelector('#p9aiModel')?.value||'').trim(),endpoint:(document.querySelector('#p9aiEndpoint')?.value||'').trim(),apiKey:entered});if(!result?.ok){toast('Konfigurasi AI ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);document.querySelector('#p9aiKey').value='';toast(entered?'Konfigurasi tersimpan; API key tidak disimpan di browser.':'Konfigurasi tersimpan tanpa API key.')};
@@ -215,8 +232,8 @@ window.p9saveSystem=async()=>{const d=ensure(),result=await window.MTADeteniDoma
 window.p9addCatalog=(key,label)=>{openModal(`<div class="dialoghead"><h2>Tambah ${E(label)}</h2><button class="x" onclick="closeModal()">×</button></div><div class="field"><label>Nilai</label><input id="p9cat" placeholder="Masukkan nilai master"></div><div class="actions"><button class="btn" onclick="closeModal()">Batal</button><button class="btn primary" onclick="window.p9saveCatalog('${E(key)}')">Simpan</button></div>`)};
 window.p9saveCatalog=async key=>{const d=ensure(),v=(document.querySelector('#p9cat')?.value||'').trim(),result=await window.MTADeteniDomainCommandsV2?.catalogCreate(d,key,v);if(!result?.ok){toast('Master ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);closeModal();settings();toast('Master tersimpan.')};
 window.p9removeCatalog=async (key,i)=>{const d=ensure(),v=d.adminCatalogs[key]?.[i];if(!v)return;if(!confirm('Nonaktifkan master '+v+'?'))return;const result=await window.MTADeteniDomainCommandsV2?.catalogRemove(d,key,i);if(!result?.ok){toast('Master ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);settings();toast('Master dinonaktifkan.')};
-window.p9addBlock=()=>{ensure();openModal(`<div class="dialoghead"><h2>Tambah Blok</h2><button class="x" onclick="closeModal()">×</button></div><div class="formgrid"><div class="field"><label>Kode Blok</label><input id="p9bcode" placeholder="BLK-A" required></div><div class="field"><label>Status</label><select id="p9bstatus"><option>ACTIVE</option><option>INACTIVE</option></select></div><div class="field full"><label>Nama Blok</label><input id="p9bname" placeholder="Blok A" required></div></div><div class="actions"><button class="btn" onclick="closeModal()">Batal</button><button class="btn primary" onclick="window.p9saveBlock()">Simpan</button></div>`)};
-window.p9saveBlock=async()=>{const d=ensure(),code=(document.querySelector('#p9bcode')?.value||'').trim(),name=(document.querySelector('#p9bname')?.value||'').trim(),status=document.querySelector('#p9bstatus')?.value||'ACTIVE';if(!code||!name){toast('Kode dan nama blok wajib diisi.');return}const result=await window.MTADeteniDomainCommandsV2?.createBlock(d,{code,name,status});if(!result?.ok){toast('Blok ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);closeModal();settings();toast('Blok tersimpan.')};
+window.p9addBlock=()=>{const d=ensure(),scopes=Array.isArray(d.activeScopes)?d.activeScopes:[],scopeField=scopes.length>1?`<div class="field full"><label>Ruang lingkup</label><select id="p9bscope" required><option value="">Pilih ruang lingkup</option>${scopes.map(s=>`<option value="${E(s.id)}">${E(s.name||s.code||s.id)}</option>`).join('')}</select></div>`:'';openModal(`<div class="dialoghead"><h2>Tambah Blok</h2><button class="x" onclick="closeModal()">×</button></div><div class="formgrid"><div class="field"><label>Kode Blok</label><input id="p9bcode" placeholder="BLK-A" required></div><div class="field"><label>Status</label><select id="p9bstatus"><option>ACTIVE</option><option>INACTIVE</option></select></div><div class="field full"><label>Nama Blok</label><input id="p9bname" placeholder="Blok A" required></div>${scopeField}</div><div class="actions"><button class="btn" onclick="closeModal()">Batal</button><button class="btn primary" onclick="window.p9saveBlock()">Simpan</button></div>`)};
+window.p9saveBlock=async()=>{const d=ensure(),code=(document.querySelector('#p9bcode')?.value||'').trim(),name=(document.querySelector('#p9bname')?.value||'').trim(),status=document.querySelector('#p9bstatus')?.value||'ACTIVE',scopes=Array.isArray(d.activeScopes)?d.activeScopes:[],scopeId=scopes.length>1?String(document.querySelector('#p9bscope')?.value||''):String(scopes[0]?.id||'');if(scopes.length>1&&!scopeId){toast('Pilih ruang lingkup terlebih dahulu.');return}if(!code||!name){toast('Kode dan nama blok wajib diisi.');return}const result=await window.MTADeteniDomainCommandsV2?.createBlock(d,{code,name,status,scopeId});if(!result?.ok){toast('Blok ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);closeModal();settings();toast('Blok tersimpan.')};
 window.p9editBlock=id=>{const d=ensure(),b=d.blocks.find(x=>x.id===id);if(!b)return;openModal(`<div class="dialoghead"><h2>Edit Blok</h2><button class="x" onclick="closeModal()">×</button></div><div class="formgrid"><div class="field full"><label>Nama Blok</label><input id="p9bname" value="${E(b.name)}"></div><div class="field"><label>Status</label><select id="p9bstatus"><option ${b.status==='ACTIVE'?'selected':''}>ACTIVE</option><option ${b.status==='INACTIVE'?'selected':''}>INACTIVE</option></select></div></div><div class="actions"><button class="btn" onclick="closeModal()">Batal</button><button class="btn primary" onclick="window.p9saveBlockEdit('${E(id)}')">Simpan</button></div>`)};
 window.p9saveBlockEdit=async id=>{const d=ensure(),result=await window.MTADeteniDomainCommandsV2?.updateBlock(d,id,{name:(document.querySelector('#p9bname')?.value||'').trim(),status:document.querySelector('#p9bstatus')?.value||'ACTIVE'});if(!result?.ok){toast('Blok ditolak: '+(result?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(!window.mtaProductionStateAdapter?.isProduction?.())put(d);closeModal();settings();toast('Blok diperbarui.')};
 function blockOptions(d,onlyActive=true){return d.blocks.filter(b=>!onlyActive||b.status==='ACTIVE').map(b=>`<option value="${E(b.id)}">${E(b.name)}</option>`).join('')}

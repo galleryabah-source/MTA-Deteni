@@ -29,6 +29,27 @@ const SCOPED_MUTATION_RESOURCES=new Set(["detainees","placements","movements","l
 const denyAuthorization=(reasonCode)=>({allowed:false,reasonCode,policyVersion:AUTHZ_POLICY_VERSION});
 const allowAuthorization=()=>({allowed:true,reasonCode:"ALLOW",policyVersion:AUTHZ_POLICY_VERSION});
 
+const verifyActiveScope=async({admin,scopeId})=>{
+  const result=await admin.from("mta_scopes").select("id").eq("id",scopeId).eq("active",true).maybeSingle();
+  if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
+  return result.data?{ok:true,scopeId:String(result.data.id)}:{ok:false,error:"SCOPE_DENIED"};
+};
+const resolveActiveWriteScope=async({admin,userId,requestedScopeId})=>{
+  const base=admin.from("mta_profile_scopes").select("scope_id")
+    .eq("profile_id",userId).eq("active",true);
+  if(requestedScopeId){
+    const result=await base.eq("scope_id",requestedScopeId).maybeSingle();
+    if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
+    if(!result.data)return {ok:false,error:"SCOPE_DENIED"};
+    return verifyActiveScope({admin,scopeId:result.data.scope_id});
+  }
+  const result=await base.limit(2);
+  if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
+  const memberships=result.data||[];
+  if(memberships.length===1&&memberships[0]?.scope_id)return verifyActiveScope({admin,scopeId:memberships[0].scope_id});
+  if(memberships.length===0)return {ok:false,error:"SCOPE_REQUIRED"};
+  return {ok:false,error:"SCOPE_SELECTION_REQUIRED"};
+};
 const normalizeIdentityText=(value)=>String(value??'').normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const normalizeIdentityCompact=(value)=>normalizeIdentityText(value).replace(/\s+/g,"");
 const normalizeIdentityPassport=(value)=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -76,12 +97,10 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
   if(!methodRoles) return denyAuthorization("RESOURCE_ACTION_DENIED");
   if(!methodRoles.has(role)) return denyAuthorization("PERMISSION_DENIED");
   if(!SCOPED_MUTATION_RESOURCES.has(resource)) return allowAuthorization();
-  if(role==="OWNER"||role==="ADMIN") return allowAuthorization();
 
-  const scoped=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",userId).eq("active",true).limit(1).maybeSingle();
-  if(scoped.error||!scoped.data?.scope_id) return denyAuthorization("SCOPE_DENIED");
-  const scopeId=scoped.data.scope_id;
-
+  // Resolve the resource's canonical scope before checking membership. OWNER
+  // and ADMIN are not global-scope principals: their role grants capability,
+  // while an active profile-scope membership grants the requested scope.
   let current=null;
   if(method!=="POST"){
     const currentColumns=resource==="detainees"?"id,scope_id":"detainee_id";
@@ -89,19 +108,39 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
     if(currentResult.error||!currentResult.data) return denyAuthorization("RESOURCE_NOT_FOUND");
     current=currentResult.data;
   }
-  const requestedDetaineeId=body?.detainee_id??body?.detaineeId??current?.detainee_id??null;
+
+  let requestedScopeId=null;
   if(resource==="detainees"){
-    const requestedScopeId=body?.scope_id??current?.scope_id??null;
-    if(requestedScopeId!==scopeId) return denyAuthorization("SCOPE_DENIED");
-    return allowAuthorization();
+    const currentScopeId=current?.scope_id??null;
+    requestedScopeId=body?.scope_id??currentScopeId;
+    if(!requestedScopeId) return denyAuthorization("SCOPE_REQUIRED");
+    // Generic mutation must never rebind an existing detainee across scopes.
+    // Cross-scope transfer requires a separately authorized domain workflow.
+    if(method!=="POST" && requestedScopeId!==currentScopeId){
+      return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
+    }
+  }else{
+    const requestedDetaineeId=body?.detainee_id??body?.detaineeId??current?.detainee_id??null;
+    if(!requestedDetaineeId) return denyAuthorization("SCOPE_REQUIRED");
+    const detainee=await admin.from("mta_detainees").select("id,scope_id").eq("id",requestedDetaineeId).maybeSingle();
+    if(detainee.error||!detainee.data) return denyAuthorization("RESOURCE_NOT_FOUND");
+    requestedScopeId=detainee.data.scope_id;
+    if(resource!=="detainees" && method!=="POST" && (current?.detainee_id??null)!==requestedDetaineeId){
+      // Existing related resources cannot be rebound to a different detainee,
+      // including legacy rows whose persisted detainee_id is NULL.
+      return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
+    }
   }
-  if(!requestedDetaineeId) return denyAuthorization("SCOPE_REQUIRED");
-  const detainee=await admin.from("mta_detainees").select("id,scope_id").eq("id",requestedDetaineeId).maybeSingle();
-  if(detainee.error||!detainee.data) return denyAuthorization("RESOURCE_NOT_FOUND");
-  if(detainee.data.scope_id!==scopeId) return denyAuthorization("SCOPE_DENIED");
-  if(resource!=="detainees" && current?.detainee_id && current.detainee_id!==requestedDetaineeId){
-    return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
-  }
+
+  const membership=await admin.from("mta_profile_scopes")
+    .select("scope_id")
+    .eq("profile_id",userId)
+    .eq("scope_id",requestedScopeId)
+    .eq("active",true)
+    .maybeSingle();
+  if(membership.error||!membership.data) return denyAuthorization("SCOPE_DENIED");
+  const activeScope=await verifyActiveScope({admin,scopeId:requestedScopeId});
+  if(!activeScope.ok) return denyAuthorization(activeScope.error==="SCOPE_LOOKUP_FAILED"?"SCOPE_LOOKUP_FAILED":"SCOPE_DENIED");
   return allowAuthorization();
 };
 
@@ -131,7 +170,19 @@ Deno.serve(async(req)=>{
   const routeParts=functionIndex>=0?parts.slice(functionIndex+1):parts;
   const resource=routeParts[0],id=routeParts[1];
   if(resource==="me"){
-    if(req.method==="GET") return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role});
+    if(req.method==="GET"){
+      const admin=createAdminClient();
+      const memberships=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("active",true);
+      if(memberships.error)return json(req,{ok:false,error:"ACTIVE_SCOPE_LOOKUP_FAILED"},500);
+      const scopeIds=[...new Set((memberships.data||[]).map(row=>String(row.scope_id||"")).filter(Boolean))];
+      let activeScopes=[];
+      if(scopeIds.length){
+        const scopes=await admin.from("mta_scopes").select("id,code,name").in("id",scopeIds).eq("active",true);
+        if(scopes.error)return json(req,{ok:false,error:"ACTIVE_SCOPE_LOOKUP_FAILED"},500);
+        activeScopes=(scopes.data||[]).map(scope=>({id:String(scope.id),code:String(scope.code||""),name:String(scope.name||"")}));
+      }
+      return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role,activeScopes});
+    }
     const admin=createAdminClient();
     try{
       if(req.method==="PATCH"){
@@ -352,33 +403,34 @@ Deno.serve(async(req)=>{
 
   if(resource==="admin-config"){
     if(!new Set(["OWNER","ADMIN"]).has(role)) return json(req,{ok:false,error:"RBAC_ADMIN_CONFIG_DENIED",role},403);
+    if(!new Set(["GET","PATCH"]).has(req.method))return json(req,{ok:false,error:"METHOD_NOT_ALLOWED"},405);
     const admin=createAdminClient();
     try{
-      const scoped=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("active",true).limit(1).maybeSingle();
-      if(scoped.error||!scoped.data?.scope_id)return json(req,{ok:false,error:"SCOPE_REQUIRED"},409);
-      const scopeId=scoped.data.scope_id;
+      const body=req.method==="PATCH"?(await req.json().catch(()=>null)||{}):{};
+      const requestedScopeId=req.method==="GET"
+        ?url.searchParams.get("scope_id")
+        :body?.scope_id??null;
+      const scopeDecision=await resolveActiveWriteScope({admin,userId:user.id,requestedScopeId});
+      if(!scopeDecision.ok)return json(req,{ok:false,error:scopeDecision.error},scopeDecision.error==="SCOPE_LOOKUP_FAILED"?500:409);
+      const scopeId=scopeDecision.scopeId;
       const current=await admin.from("mta_scopes").select("id,code,name,metadata").eq("id",scopeId).single();
       if(current.error||!current.data)return json(req,{ok:false,error:"SCOPE_NOT_FOUND"},404);
       if(req.method==="GET")return json(req,{ok:true,resource,role,data:{scopeId:current.data.id,code:current.data.code,name:current.data.name,settings:current.data.metadata?.adminSettings||{}}});
-      if(req.method==="PATCH"){
-        const body=await req.json().catch(()=>({}));
-        const previous=current.data.metadata&&typeof current.data.metadata==="object"?current.data.metadata:{};
-        const incomingSettings=body.settings&&typeof body.settings==="object"?body.settings:{};
-        const existingSettings=previous.adminSettings&&typeof previous.adminSettings==="object"?previous.adminSettings:{};
-        const settings={...existingSettings,...incomingSettings};
-        // Branding is a nested settings aggregate: asset/title updates must merge
-        // into it, not replace the other saved icon/logo/header fields.
-        if(incomingSettings.branding&&typeof incomingSettings.branding==="object"){
-          const existingBranding=existingSettings.branding&&typeof existingSettings.branding==="object"?existingSettings.branding:{};
-          settings.branding={...existingBranding,...incomingSettings.branding};
-        }
-        const metadata={...previous,adminSettings:settings};
-        const updated=await admin.from("mta_scopes").update({metadata,updated_at:new Date().toISOString()}).eq("id",scopeId).select("id,code,name,metadata").single();
-        if(updated.error)return json(req,{ok:false,error:"ADMIN_CONFIG_UPDATE_FAILED"},400);
-        await admin.from("mta_audit_events").insert({action:"ADMIN_CONFIG_UPDATE",resource_type:"ADMIN_CONFIG",resource_id:scopeId,result:"SUCCESS",actor_user_id:user.id,request_id:req.headers.get("X-Request-Id")||crypto.randomUUID(),correlation_id:req.headers.get("X-Correlation-Id")||crypto.randomUUID(),metadata:{keys:Object.keys(settings)}});
-        return json(req,{ok:true,resource,role,data:{scopeId:updated.data.id,code:updated.data.code,name:updated.data.name,settings:updated.data.metadata?.adminSettings||{}}});
+      const previous=current.data.metadata&&typeof current.data.metadata==="object"?current.data.metadata:{};
+      const incomingSettings=body.settings&&typeof body.settings==="object"?body.settings:{};
+      const existingSettings=previous.adminSettings&&typeof previous.adminSettings==="object"?previous.adminSettings:{};
+      const settings={...existingSettings,...incomingSettings};
+      // Branding is a nested settings aggregate: asset/title updates must merge
+      // into it, not replace the other saved icon/logo/header fields.
+      if(incomingSettings.branding&&typeof incomingSettings.branding==="object"){
+        const existingBranding=existingSettings.branding&&typeof existingSettings.branding==="object"?existingSettings.branding:{};
+        settings.branding={...existingBranding,...incomingSettings.branding};
       }
-      return json(req,{ok:false,error:"METHOD_NOT_ALLOWED"},405);
+      const metadata={...previous,adminSettings:settings};
+      const updated=await admin.from("mta_scopes").update({metadata,updated_at:new Date().toISOString()}).eq("id",scopeId).select("id,code,name,metadata").single();
+      if(updated.error)return json(req,{ok:false,error:"ADMIN_CONFIG_UPDATE_FAILED"},400);
+      await admin.from("mta_audit_events").insert({action:"ADMIN_CONFIG_UPDATE",resource_type:"ADMIN_CONFIG",resource_id:scopeId,result:"SUCCESS",actor_user_id:user.id,request_id:requestId,correlation_id:correlationId,metadata:{keys:Object.keys(settings)}});
+      return json(req,{ok:true,resource,role,data:{scopeId:updated.data.id,code:updated.data.code,name:updated.data.name,settings:updated.data.metadata?.adminSettings||{}}});
     }catch(e){return json(req,{ok:false,error:"ADMIN_CONFIG_ERROR"},500)}
   }
 
@@ -566,9 +618,9 @@ Deno.serve(async(req)=>{
       return json(req,{ok:false,error:errorCode,resource,requestId,correlationId},405,{requestId,correlationId});
     }
     if(["blocks","rooms","detainees"].includes(resource)){
-      const scoped=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("active",true).limit(1).maybeSingle();
-      if(scoped.error||!scoped.data?.scope_id)return json(req,{ok:false,error:"SCOPE_REQUIRED"},409);
-      canonicalScopeId=scoped.data.scope_id;
+      const scopeDecision=await resolveActiveWriteScope({admin,userId:user.id,requestedScopeId:body?.scope_id??null});
+      if(!scopeDecision.ok)return json(req,{ok:false,error:scopeDecision.error},scopeDecision.error==="SCOPE_LOOKUP_FAILED"?500:409);
+      canonicalScopeId=scopeDecision.scopeId;
     }
     if(resource==="detainees" && req.method==="POST"){
       const identityResolution=await resolveDetaineeIdentityCandidates({admin,scopeId:canonicalScopeId,body});
