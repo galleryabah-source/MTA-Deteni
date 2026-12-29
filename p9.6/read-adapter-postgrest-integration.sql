@@ -6,7 +6,7 @@ grant usage on schema p9_6_it to authenticated;
 create or replace function p9_6_it.current_actor_id() returns uuid
 language sql stable
 as $$
-  select nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'
+  select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
 $$;
 
 create table p9_6_it.mta_profiles (
@@ -82,7 +82,7 @@ using (
     from p9_6_it.mta_profile_scopes m
     join p9_6_it.mta_scopes s on s.id = m.scope_id
     where m.profile_id = (p9_6_it.current_actor_id())::uuid
-      and m.scope_id = scope_id
+      and m.scope_id = p9_6_it.mta_detainees.scope_id
       and m.active and s.active
   )
 );
