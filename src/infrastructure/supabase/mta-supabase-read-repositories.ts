@@ -127,7 +127,7 @@ function mapDetainee(value: unknown): MtaDetaineeReadModel {
   };
 }
 
-export function createMtaSupabaseReadRepositories(client: MtaSupabaseReadClient): Readonly<{
+export function createMtaSupabaseReadRepositories(options: Readonly<{ client: MtaSupabaseReadClient; actorId: MtaActorId }>): Readonly<{
   identity: IdentityReadRepository;
   scopes: ScopeReadRepository;
   detainees: DetaineeReadRepository;
@@ -175,7 +175,7 @@ export function createMtaSupabaseReadRepositories(client: MtaSupabaseReadClient)
       assertScopedReadContext(query.context);
       assertDetaineePageSize(query.pageSize);
       if (query.after) assertCursor(query.after);
-      if (!(await hasActiveMembership(client, query.context.actorId, query.context.scopeId))) {
+      if (!(await hasActiveMembership(client, actorId, query.context.scopeId))) {
         return { items: [], nextCursor: null, hasMore: false };
       }
       let request = client.from("mta_detainees").select(DETAINEE_COLUMNS)
