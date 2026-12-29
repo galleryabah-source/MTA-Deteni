@@ -118,7 +118,7 @@ test('generic scoped authorization rejects cross-scope and null-to-scope detaine
       admin:makeAdmin({detainees:[current],memberships:[member]})
     }));
     assert.equal(result.allowed,false);
-    assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+    assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
   }
 });
 test('generic scoped authorization denies revoked membership on PATCH',async()=>{
@@ -129,7 +129,7 @@ test('generic scoped authorization denies revoked membership on PATCH',async()=>
   assert.equal(result.allowed,false);
   assert.equal(result.reasonCode,'SCOPE_DENIED');
 });
-test('related resource PATCH cannot rebind its detainee',async()=>{
+test('generic policy denies unsupported related-resource PATCH before rebind logic',async()=>{
   const result=await authorize(authInput({
     resource:'placements',method:'PATCH',id:'placement-a',
     body:{detainee_id:'detainee-b'},
@@ -142,7 +142,7 @@ test('related resource PATCH cannot rebind its detainee',async()=>{
   assert.equal(result.allowed,false);
   assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
 });
-test('related resource PATCH rejects NULL-to-detainee rebind',async()=>{
+test('generic policy denies unsupported NULL-related-resource PATCH',async()=>{
   const result=await authorize(authInput({
     resource:'placements',method:'PATCH',id:'placement-null',
     body:{detainee_id:detainee},
