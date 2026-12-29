@@ -95,6 +95,9 @@ jobs:
       - name: TypeScript domain tests
         run: npm run test:unit
 
+      - name: P9.6.9-A paginated detainee query boundary tests
+        run: npx tsx --test test/p9.6-list-detainees-page.test.ts
+
       - name: P9.6 typed scoped Supabase read repository tests
         run: npx tsx --test test/p9.6-read-repository-contract.test.ts test/p9.6-supabase-read-repositories.test.ts
 
