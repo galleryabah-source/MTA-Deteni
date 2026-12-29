@@ -351,3 +351,11 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Domain CI remains in progress at `Controlled execution evidence harness`.
 - End-to-End Journey browser matrix has completed on desktop, phone, tablet, and desktop-HD; final `certify` job remains queued.
 - Overall PR #349 exact-head CI is not yet complete. Maintain Draft/HOLD until Domain CI and E2E certify.
+
+
+### P11 movement replay behavioral test added (2026-12-29)
+- PR #349 head advanced to `b71b1df8ef606f6b8a1a891e348c5be65f8d516b` after adding behavioral PostgreSQL checks in `test/p11-movement-rpc-acl-postgres-integration.sql`.
+- Synthetic disposable-DB scenarios: initial movement, authorized replay returns same movement identity, no duplicate movement/placement/outbox, replay after active membership revocation is denied, request hash conflict is denied, and OWNER without active membership is denied.
+- The test is wrapped in a transaction and rolled back. It is wired into the existing P9.6 workflow because the workflow already runs this exact test file after migration replay.
+- New exact-head CI was queued at refresh; no behavioral PASS claim yet. Previous head `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` had 10/10 PASS before the new test was added.
+- PR #347 exact-head workflow refresh is now 8/8 PASS, including Device Regression. This does not substitute for behavioral DB coverage of its generic mutation scope rules.
