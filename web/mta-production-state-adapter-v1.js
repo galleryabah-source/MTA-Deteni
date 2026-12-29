@@ -105,8 +105,11 @@
     const resources=['blocks','rooms','detainees','placements','movements','leaves','documents','audit'];
     const [blocks,rooms,detainees,placements,movements,leaves,documents,audit]=await Promise.all(resources.map(resource=>request(resource,{sessionOverride:sessionToken})));
     const activeScopes=Array.isArray(me.activeScopes)?me.activeScopes:[];
-    const selectedAdminScopeId=String(window.__mtaAdminConfigScopeId||(activeScopes.length===1?activeScopes[0].id:'')).trim();
+    const preferredAdminScopeId=String(window.__mtaAdminConfigScopeId||'').trim();
+    const preferredStillActive=activeScopes.some(scope=>String(scope.id)===preferredAdminScopeId);
+    const selectedAdminScopeId=preferredStillActive?preferredAdminScopeId:(activeScopes.length===1?String(activeScopes[0].id):'');
     if(selectedAdminScopeId)window.__mtaAdminConfigScopeId=selectedAdminScopeId;
+    else window.__mtaAdminConfigScopeId='';
     let adminConfig={ok:true,data:{settings:{}},skipped:false};
     try{
       if(!selectedAdminScopeId)throw Object.assign(new Error('SCOPE_SELECTION_REQUIRED'),{status:409,data:{error:'SCOPE_SELECTION_REQUIRED'}});
