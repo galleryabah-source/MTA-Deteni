@@ -52,3 +52,101 @@ assert.match(adapter,/const key=String\(idempotencyKey\|\|'\'\)\.trim\(\)/);
 assert.doesNotMatch(adapter,/idempotencyKey\|\|\(['"](?:DETAINEE|MOVE_DETAINEE)/);
 assert.doesNotMatch(adapter,/backupId\|\|crypto\.randomUUID/);
 console.log('P1 client idempotency-key strictness PASS');
+
+
+// Behavioral authorization contract: execute the actual helper extracted from
+// the Edge Function with a deterministic Supabase query-builder test double.
+import vm from 'node:vm';
+import test from 'node:test';
+
+const extractFunction=(source,name,nextMarker)=>{
+  const start=source.indexOf('const '+name+'=async');
+  const end=source.indexOf(nextMarker,start);
+  assert.ok(start>=0 && end>start,name+' source boundary exists');
+  return source.slice(start,end).trim().replace(/;\s*$/,'');
+};
+const authzPolicySource=api.slice(api.indexOf('const AUTHZ_POLICY_VERSION='),api.indexOf('const normalizeIdentityText='));
+const authzFunctionSource=extractFunction(api,'authorizeGenericMutation','\n\nDeno.serve');
+const authorize=vm.runInNewContext(authzPolicySource+'\n'+authzFunctionSource+'\nauthorizeGenericMutation',{});
+
+const makeAdmin=({detainees=[],resources={},memberships=[]}={})=>({
+  from(table){
+    const rows=table==='mta_detainees'?detainees:table==='mta_profile_scopes'?memberships:(resources[table]||[]);
+    const filters=[];
+    const query={
+      select(){return query;},
+      eq(column,value){filters.push([column,value]);return query;},
+      async maybeSingle(){
+        const found=rows.filter(row=>filters.every(([key,value])=>row[key]===value));
+        return {data:found[0]||null,error:null};
+      }
+    };
+    return query;
+  }
+});
+const scopeA='scope-a',scopeB='scope-b',actor='actor-owner',detainee='detainee-a';
+const scopedDetainee={id:detainee,scope_id:scopeA};
+const member={profile_id:actor,scope_id:scopeA,active:true};
+const authInput=(overrides={})=>({
+  admin:makeAdmin({detainees:[scopedDetainee],memberships:[member]}),
+  userId:actor,role:'OWNER',resource:'detainees',method:'POST',id:null,
+  body:{scope_id:scopeA},...overrides
+});
+
+test('generic scoped authorization permits POST only with exact active membership',async()=>{
+  const result=await authorize(authInput());
+  assert.equal(result.allowed,true);
+  assert.equal(result.reasonCode,'ALLOW');
+});
+test('generic scoped authorization denies POST without membership, including OWNER and ADMIN',async()=>{
+  for(const role of ['OWNER','ADMIN','EDITOR']){
+    const result=await authorize(authInput({role,admin:makeAdmin({detainees:[scopedDetainee],memberships:[]})}));
+    assert.equal(result.allowed,false,role);
+    assert.equal(result.reasonCode,'SCOPE_DENIED',role);
+  }
+});
+test('generic scoped authorization permits same-scope PATCH after persisted scope lookup',async()=>{
+  const result=await authorize(authInput({
+    method:'PATCH',id:detainee,body:{name:'Updated synthetic record'}
+  }));
+  assert.equal(result.allowed,true);
+});
+test('generic scoped authorization rejects cross-scope and null-to-scope detainee rebind',async()=>{
+  for(const current of [scopedDetainee,{id:detainee,scope_id:null}]){
+    const result=await authorize(authInput({
+      method:'PATCH',id:detainee,body:{scope_id:scopeB},
+      admin:makeAdmin({detainees:[current],memberships:[member]})
+    }));
+    assert.equal(result.allowed,false);
+    assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+  }
+});
+test('generic scoped authorization denies revoked membership on PATCH',async()=>{
+  const result=await authorize(authInput({
+    method:'PATCH',id:detainee,body:{name:'Updated'},
+    admin:makeAdmin({detainees:[scopedDetainee],memberships:[{...member,active:false}]})
+  }));
+  assert.equal(result.allowed,false);
+  assert.equal(result.reasonCode,'SCOPE_DENIED');
+});
+test('related resource PATCH cannot rebind its detainee',async()=>{
+  const result=await authorize(authInput({
+    resource:'placements',method:'PATCH',id:'placement-a',
+    body:{detainee_id:'detainee-b'},
+    admin:makeAdmin({
+      detainees:[scopedDetainee,{id:'detainee-b',scope_id:scopeB}],
+      resources:{mta_placements:[{id:'placement-a',detainee_id:detainee}]},
+      memberships:[member]
+    })
+  }));
+  assert.equal(result.allowed,false);
+  assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+});
+test('generic scoped authorization denies related resource without a target detainee',async()=>{
+  const result=await authorize(authInput({
+    resource:'placements',method:'POST',body:{},
+    admin:makeAdmin({detainees:[scopedDetainee],memberships:[member]})
+  }));
+  assert.equal(result.allowed,false);
+  assert.equal(result.reasonCode,'SCOPE_REQUIRED');
+});
