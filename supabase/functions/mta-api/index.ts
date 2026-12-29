@@ -162,7 +162,19 @@ Deno.serve(async(req)=>{
   const routeParts=functionIndex>=0?parts.slice(functionIndex+1):parts;
   const resource=routeParts[0],id=routeParts[1];
   if(resource==="me"){
-    if(req.method==="GET") return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role});
+    if(req.method==="GET"){
+      const admin=createAdminClient();
+      const memberships=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("active",true);
+      if(memberships.error)return json(req,{ok:false,error:"ACTIVE_SCOPE_LOOKUP_FAILED"},500);
+      const scopeIds=[...new Set((memberships.data||[]).map(row=>String(row.scope_id||"")).filter(Boolean))];
+      let activeScopes=[];
+      if(scopeIds.length){
+        const scopes=await admin.from("mta_scopes").select("id,code,name").in("id",scopeIds).eq("active",true);
+        if(scopes.error)return json(req,{ok:false,error:"ACTIVE_SCOPE_LOOKUP_FAILED"},500);
+        activeScopes=(scopes.data||[]).map(scope=>({id:String(scope.id),code:String(scope.code||""),name:String(scope.name||"")}));
+      }
+      return json(req,{ok:true,user:{id:user.id,email:user.email},profile,role,activeScopes});
+    }
     const admin=createAdminClient();
     try{
       if(req.method==="PATCH"){
