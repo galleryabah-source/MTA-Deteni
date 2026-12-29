@@ -254,7 +254,7 @@ test("failure matrix: concurrent duplicate mutation is blocked at atomic idempot
   ]);
   assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
   assert.equal(results.filter(r => r.status === "rejected").length, 1);
-  assert.match(String(results.find(r => r.status === "rejected")?.reason), /IDEMPOTENCY_CONCURRENT_EXECUTION_BLOCKED/);
+  assert.match(String(results.find(r => r.status === "rejected")?.reason), /IDEMPOTENCY_(?:CONCURRENT_EXECUTION_BLOCKED|IN_PROGRESS)/);
   assert.equal(audits.length, 1);
   assert.equal(outbox.length, 1);
 });

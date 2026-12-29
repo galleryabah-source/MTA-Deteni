@@ -22,6 +22,8 @@ test("P13.7040 idempotency rejects key reuse with different request", () => {
   const record = createIdempotencyRecord({ idempotencyKey: "idem-1", commandType: "LEAVE_RECEIVE", requestHash: "hash-a", status: "COMPLETED", createdAt: "2026-09-15T00:00:00Z" });
   assert.equal(resolveIdempotency(record, "hash-a"), "REPLAY");
   assert.equal(resolveIdempotency(record, "hash-b"), "CONFLICT");
+  assert.equal(resolveIdempotency({ ...record, status: "IN_PROGRESS" }, "hash-a"), "IN_PROGRESS");
+  assert.equal(resolveIdempotency({ ...record, status: "FAILED" }, "hash-a"), "FAILED");
   assert.throws(() => assertIdempotencyReplaySafe(record, "hash-b"), /different request/i);
 });
 

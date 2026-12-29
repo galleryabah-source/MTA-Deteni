@@ -3,7 +3,7 @@ import { resolveIdempotency } from "./idempotency-contract.js";
 import type { DatabaseTransaction } from "./database-adapter-contract.js";
 import type { TransactionContext } from "./transaction-contract.js";
 
-export type TransactionIdempotencyDecision = "EXECUTE" | "REPLAY" | "CONFLICT";
+export type TransactionIdempotencyDecision = "EXECUTE" | "REPLAY" | "CONFLICT" | "IN_PROGRESS" | "FAILED";
 
 export type TransactionIdempotencyBoundary = Readonly<{
   transactionId: string;

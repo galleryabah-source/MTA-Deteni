@@ -23,8 +23,12 @@ export function assertIdempotencyReplaySafe(existing: IdempotencyRecord, request
   if (existing.requestHash !== requestHash) throw new Error("IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST: idempotency key reused with a different request.");
 }
 
-export function resolveIdempotency(existing: IdempotencyRecord | undefined, requestHash: string): "EXECUTE" | "REPLAY" | "CONFLICT" {
+export type IdempotencyDecision = "EXECUTE" | "REPLAY" | "CONFLICT" | "IN_PROGRESS" | "FAILED";
+
+export function resolveIdempotency(existing: IdempotencyRecord | undefined, requestHash: string): IdempotencyDecision {
   if (!existing) return "EXECUTE";
   if (existing.requestHash !== requestHash) return "CONFLICT";
-  return existing.status === "COMPLETED" ? "REPLAY" : "EXECUTE";
+  if (existing.status === "COMPLETED") return "REPLAY";
+  if (existing.status === "IN_PROGRESS") return "IN_PROGRESS";
+  return "FAILED";
 }

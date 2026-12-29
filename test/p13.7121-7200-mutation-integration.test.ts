@@ -57,6 +57,27 @@ test("P13.7161-7180 completed idempotency key replays without domain mutation", 
   assert.equal(h.outbox.length, 0);
 });
 
+test("P13.7181-7190 in-progress and failed idempotency records never re-execute", async () => {
+  for (const status of ["IN_PROGRESS", "FAILED"] as const) {
+    const existing: IdempotencyRecord = {
+      idempotencyKey: "idem-7121",
+      commandType: base.commandType,
+      requestHash: base.requestHash,
+      status,
+      createdAt: base.occurredAt,
+    };
+    const h = harness(existing);
+    let domainCalls = 0;
+    await assert.rejects(
+      () => executeCriticalMutation({ ...base, runDomainMutation: async () => { domainCalls += 1; return "MUST-NOT-RUN"; } }, h.stores, runner),
+      status === "IN_PROGRESS" ? /IDEMPOTENCY_IN_PROGRESS/ : /IDEMPOTENCY_FAILED_REQUIRES_NEW_KEY/,
+    );
+    assert.equal(domainCalls, 0);
+    assert.equal(h.audit.length, 0);
+    assert.equal(h.outbox.length, 0);
+  }
+});
+
 test("P13.7181-7200 reused key with a different request is fail-closed", async () => {
   const existing: IdempotencyRecord = { idempotencyKey: "idem-7121", commandType: base.commandType, requestHash: "different-hash", status: "COMPLETED", createdAt: base.occurredAt };
   const h = harness(existing);

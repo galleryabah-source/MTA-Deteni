@@ -524,7 +524,8 @@ Deno.serve(async(req)=>{
         if(message.includes("BACKUP_RESTORE_"))return json(req,{ok:false,error:"BACKUP_RESTORE_REJECTED"},400);
         return json(req,{ok:false,error:"BACKUP_RESTORE_FAILED"},500);
       }
-      await admin.from("mta_audit_events").insert({action:"BACKUP_RESTORE",resource_type:"BACKUP",resource_id:String(manifest.backupId||""),result:"SUCCESS",actor_user_id:user.id,request_id:requestId,correlation_id:correlationId,metadata:{payloadFingerprint:fingerprint}});
+      // The restore transaction owns the canonical BACKUP_RESTORE audit event.
+      // Do not append a second Edge API audit row after the RPC commits.
       return json(req,{ok:true,resource,data,replayed:!!data?.replayed});
     }catch(e){
       emit("ERROR","backup.restore.failed",{status:500,outcome:"FAILED",errorCode:"BACKUP_RESTORE_FAILED"});
