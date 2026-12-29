@@ -18,7 +18,7 @@ test("settings navigation handler is exposed before unified shell routing",()=>{
   assert.match(admin,/window\.p9openSettings=\(\)=>settings\(\)/);
   assert.match(admin,/async function settings\(\)/);
   assert.match(admin,/mtaProductionApi\?\.get\?\.\('me'\)/);
-  assert.match(admin,/identity\?\.profile\?\.role/);
+  assert.match(admin,/identity\?\.profile\?\.role\|\|identity\?\.role/);
   assert.match(admin,/effectiveRole/);
   assert.match(admin,/UNVERIFIED/);
   assert.match(runtime,/admin-settings-v9\.js/);
@@ -86,4 +86,11 @@ test("production settings authorization uses verified server profile role, not l
   assert.match(body,/mtaProductionApi\?\.get\?\.\('me'\)/);
   assert.match(body,/effectiveRole=String\(identity\?\.profile\?\.role\|\|''\)\.toUpperCase\(\)/);
   assert.match(body,/if\(!\['OWNER','ADMIN'\]\.includes\(effectiveRole\)\)/);
+});
+
+
+test("settings role resolver matches the canonical /me response envelope",()=>{
+  const edge=fs.readFileSync("supabase/functions/mta-api/index.ts","utf8");
+  assert.match(edge,/return json\(req,\{ok:true,user:\{id:user\.id,email:user\.email\},profile,role,memberships\}\)/);
+  assert.match(admin,/identity\?\.profile\?\.role\|\|identity\?\.role/);
 });
