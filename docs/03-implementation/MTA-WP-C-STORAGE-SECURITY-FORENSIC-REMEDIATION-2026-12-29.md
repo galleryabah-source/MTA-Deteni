@@ -64,3 +64,9 @@ These changes harden the application value boundary only. They do not implement 
 ## 6. Acceptance
 
 This branch is a bounded source hardening change, not P9.9 completion. CI and integration results must be read from GitHub Actions after the branch/PR triggers them. No certification is inferred from these source changes.
+
+## 7. CI environment finding discovered during PR verification
+
+The PR triggered the browser regression and browser E2E workflows on the GitHub `ubuntu-latest` image, which resolved to Ubuntu 26.04. Their Playwright 1.55.0 setup failed before browser tests ran with: `Playwright does not support chromium on ubuntu26.04-x64`. This is a runner/toolchain compatibility failure, not an application assertion failure.
+
+The browser jobs in `.github/workflows/mta-device-regression.yml` and `.github/workflows/mta-e2e-journey-certification.yml` are pinned to `ubuntu-24.04` in this branch to restore a supported deterministic runner for the pinned Playwright version. Browser regression/E2E must rerun and complete before their gates can be considered green. Other workflows retain their existing runner configuration.
