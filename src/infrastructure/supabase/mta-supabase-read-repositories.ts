@@ -69,7 +69,7 @@ function assertUuid(value: string, code: string): void {
   if (!UUID_PATTERN.test(value)) throw new Error(code);
 }
 function assertCursor(cursor: StablePageCursor): void {
-  if (!UTC_CURSOR_PATTERN.test(cursor.createdAt) || Number.isNaN(Date.parse(cursor.createdAt))) {
+  if (!TIMESTAMP_CURSOR_PATTERN.test(cursor.createdAt) || Number.isNaN(Date.parse(cursor.createdAt))) {
     throw new Error("DETAINEE_CURSOR_INVALID");
   }
   assertUuid(cursor.id, "DETAINEE_CURSOR_INVALID");
