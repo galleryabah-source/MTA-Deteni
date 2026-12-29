@@ -165,8 +165,11 @@ test('generic mutation policy denies unsupported related-resource POST before sc
 });
 
 
-test('Block and Room creation require an active profile scope before generic mutation',()=>{
-  assert.match(api,/if\(\["blocks","rooms","detainees"\]\.includes\(resource\)\)\{\s*const scoped=await admin\.from\("mta_profile_scopes"\)[\s\S]*?\.eq\("active",true\)/);
+test('Block and Room creation resolve a bounded active scope membership',()=>{
+  assert.match(api,/const resolveActiveWriteScope=async/);
+  assert.match(api,/\.eq\("profile_id",userId\)\.eq\("active",true\)\.limit\(2\)/);
+  assert.match(api,/error:"SCOPE_SELECTION_REQUIRED"/);
+  assert.match(api,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
   assert.match(api,/if\(resource==="blocks"&&req\.method==="POST"\)\{\s*body=\{\.\.\.body,scope_id:canonicalScopeId\};/);
 });
 test('Room creation requires an active Block in the same canonical scope',()=>{
@@ -206,7 +209,11 @@ test('scope resolver denies unassigned scope and rejects actors with no active m
   assert.deepEqual(JSON.parse(JSON.stringify(denied)),{ok:false,error:'SCOPE_DENIED'});
   assert.deepEqual(JSON.parse(JSON.stringify(absent)),{ok:false,error:'SCOPE_REQUIRED'});
 });
-test('master-data create route uses bounded scope resolution, never arbitrary first membership',()=>{
-  assert.match(api,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
-  assert.doesNotMatch(api,/\.eq\("profile_id",user\.id\)\.eq\("active",true\)\.limit\(1\)\.maybeSingle\(\)/);
+test('master-data create route no longer chooses an arbitrary first membership',()=>{
+  const start=api.indexOf('if(["blocks","rooms","detainees"].includes(resource))');
+  const end=api.indexOf('if(resource==="detainees" && req.method==="POST")',start);
+  const createPath=api.slice(start,end);
+  assert.ok(start>=0&&end>start);
+  assert.match(createPath,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
+  assert.doesNotMatch(createPath,/limit\(1\)\.maybeSingle\(\)/);
 });
