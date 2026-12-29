@@ -118,7 +118,7 @@ test('generic scoped authorization rejects cross-scope and null-to-scope detaine
       admin:makeAdmin({detainees:[current],memberships:[member]})
     }));
     assert.equal(result.allowed,false);
-    assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
+    assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
   }
 });
 test('generic scoped authorization denies revoked membership on PATCH',async()=>{
@@ -140,7 +140,7 @@ test('generic policy denies unsupported related-resource PATCH before rebind log
     })
   }));
   assert.equal(result.allowed,false);
-  assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+  assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
 });
 test('generic policy denies unsupported NULL-related-resource PATCH',async()=>{
   const result=await authorize(authInput({
@@ -153,7 +153,7 @@ test('generic policy denies unsupported NULL-related-resource PATCH',async()=>{
     })
   }));
   assert.equal(result.allowed,false);
-  assert.equal(result.reasonCode,'RESOURCE_SCOPE_REBIND_DENIED');
+  assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
 });
 test('generic mutation policy denies unsupported related-resource POST before scope resolution',async()=>{
   const result=await authorize(authInput({
