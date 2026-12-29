@@ -51,3 +51,24 @@ test("scope selection is limited to create operations and single-scope users are
   assert.match(admin, /scopes\.length>1\?/);
   assert.match(admin, /String\(scopes\[0\]\?\.id\|\|''\)/);
 });
+
+test("admin configuration requires an explicit active scope for multi-scope users", () => {
+  const api = read("supabase/functions/mta-api/index.ts");
+  const adapter = read("web/mta-production-state-adapter-v1.js");
+  const admin = read("web/admin-settings-v9.js");
+  const routeStart = api.indexOf('if(resource==="admin-config"){');
+  const routeEnd = api.indexOf('if(resource==="ai-config"){', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const route = api.slice(routeStart, routeEnd);
+  assert.match(route, /url\.searchParams\.get\("scope_id"\)/);
+  assert.match(route, /body\?\.scope_id/);
+  assert.match(route, /resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId\}\)/);
+  assert.doesNotMatch(route, /\.limit\(1\)\.maybeSingle\(\)/);
+  assert.match(adapter, /loadAdminConfig\(scopeId\)/);
+  assert.match(adapter, /query:'\?scope_id='/);
+  assert.match(adapter, /body:\{scope_id:selectedScopeId,settings\}/);
+  assert.match(adapter, /requestBody=\{\.\.\.body,scope_id:selectedScopeId\}/);
+  assert.match(admin, /id="p9adminScope"/);
+  assert.match(admin, /window\.p9selectAdminScope\(this\.value\)/);
+  assert.match(admin, /loadAdminConfig\?\.\(id\)/);
+});
