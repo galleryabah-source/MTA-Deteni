@@ -77,6 +77,35 @@ for (const file of files) {
   });
 }
 
+
+test('Q08 decodes PostgreSQL trigger type and enablement metadata', () => {
+  const source = readFileSync(join(root, 'q08-trigger-bindings.sql'), 'utf8');
+  for (const fragment of [
+    "WHEN 'O' THEN 'origin_or_local'",
+    "WHEN 'D' THEN 'disabled'",
+    "WHEN 'R' THEN 'replica'",
+    "WHEN 'A' THEN 'always'",
+    "(trigger.tgtype & 1) = 1",
+    "(trigger.tgtype & 2) = 2",
+    "(trigger.tgtype & 4) = 4",
+    "(trigger.tgtype & 8) = 8",
+    "(trigger.tgtype & 16) = 16",
+    "(trigger.tgtype & 32) = 32",
+    "(trigger.tgtype & 64) = 64",
+    "trigger.tgdeferrable",
+    "trigger.tginitdeferred",
+    "trigger.tgnargs"
+  ]) assert.ok(source.includes(fragment), `Q08 missing decoder fragment: ${fragment}`);
+});
+
+test('Q09 preserves generic descriptions for dependency object classes', () => {
+  const source = readFileSync(join(root, 'q09-dependency-graph.sql'), 'utf8');
+  assert.match(source, /pg_catalog\\.pg_describe_object\\(dependency\\.classid/);
+  assert.match(source, /pg_catalog\\.pg_describe_object\\(dependency\\.refclassid/);
+  assert.match(source, /dependent_proc_ns\\.nspname/);
+  assert.match(source, /referenced_proc_ns\\.nspname/);
+});
+
 test('static guard rejects common lexical bypass shapes', () => {
   assert.throws(() => stripCommentsAndQuotedText("SELECT 1; /* unterminated"), /unterminated block comment/);
   assert.throws(() => stripCommentsAndQuotedText("SELECT $$; DROP TABLE x;$$;"), /dollar-quoted bodies/);
