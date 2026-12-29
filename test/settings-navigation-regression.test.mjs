@@ -16,7 +16,11 @@ test("master block create form satisfies canonical block input contract",()=>{
 
 test("settings navigation handler is exposed before unified shell routing",()=>{
   assert.match(admin,/window\.p9openSettings=\(\)=>settings\(\)/);
-  assert.match(admin,/\['OWNER','ADMIN'\]\.includes\(String\(d\.adminSettings\.role\|\|''\)\.toUpperCase\(\)\)/);
+  assert.match(admin,/async function settings\(\)/);
+  assert.match(admin,/mtaProductionApi\?\.get\?\.\('me'\)/);
+  assert.match(admin,/identity\?\.profile\?\.role/);
+  assert.match(admin,/effectiveRole/);
+  assert.match(admin,/UNVERIFIED/);
   assert.match(runtime,/admin-settings-v9\.js/);
   assert.match(runtime,/mta-unified-shell-v2\.js\?v=15/);
 });
@@ -71,4 +75,15 @@ test("Data Statistik is wired through index and desktop navigation",()=>{
   assert.match(desktop,/'detainee-statistics':'DATA & PENEMPATAN'/);
   assert.match(desktop,/'detainee-statistics'/);
   assert.match(desktop,/NAV_ORDER=\[[\s\S]*'detainee-statistics'/);
+});
+
+
+test("production settings authorization uses verified server profile role, not local adminSettings.role",()=>{
+  const start=admin.indexOf("async function settings(){");
+  const end=admin.indexOf("window.p9openSettings",start);
+  const body=admin.slice(start,end);
+  assert.match(body,/mtaProductionStateAdapter\?\.isProduction\?\.\(\)===true/);
+  assert.match(body,/mtaProductionApi\?\.get\?\.\('me'\)/);
+  assert.match(body,/effectiveRole=String\(identity\?\.profile\?\.role\|\|''\)\.toUpperCase\(\)/);
+  assert.match(body,/if\(!\['OWNER','ADMIN'\]\.includes\(effectiveRole\)\)/);
 });
