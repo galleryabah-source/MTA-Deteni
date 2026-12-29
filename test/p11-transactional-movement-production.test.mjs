@@ -24,3 +24,17 @@ test("P11 production API exposes explicit MOVE_DETAINEE command",()=>{
   assert.match(edge,/P11_IDEMPOTENCY_CONFLICT/);
   assert.match(edge,/ROOM_CAPACITY_EXCEEDED/);
 });
+
+const hardening=fs.readFileSync("supabase/migrations/20261229111000_mta_movement_replay_scope_authorization_hardening.sql","utf8");
+
+test("P9.6.10 validates actor and exact active scope before idempotency replay",()=>{
+  const actorPos=hardening.indexOf("select * into a from public.mta_profiles");
+  const detaineePos=hardening.indexOf("select * into d from public.mta_detainees");
+  const scopePos=hardening.indexOf("if not exists(select 1 from public.mta_profile_scopes");
+  const replayPos=hardening.indexOf("select * into e from mta_internal.idempotency_keys");
+  assert.ok(actorPos>=0 && detaineePos>actorPos && scopePos>detaineePos && replayPos>scopePos,
+    "actor, detainee, and scope validation must precede idempotency replay lookup");
+  assert.match(hardening,/ps\.profile_id=p_actor_user_id and ps\.scope_id=d\.scope_id and ps\.active=true/);
+  assert.doesNotMatch(hardening,/a\.role not in \('OWNER','ADMIN'\) and not exists/);
+  assert.match(hardening,/P11_DETAINEE_SCOPE_DENIED/);
+});
