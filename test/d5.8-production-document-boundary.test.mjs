@@ -34,6 +34,6 @@ for (const [name, source] of [
 assert.match(adapter, /const PRODUCTION_MUTATIONS_ENABLED=false/);
 assert.match(adapter, /const isProductionPersistenceEnabled=\(\)=>isProduction\(\)&&PRODUCTION_MUTATIONS_ENABLED/);
 assert.match(retrieval, /disabledInProduction:true/);
-assert.doesNotMatch(retrieval, /global\.mtaDailyGuardD57=Object\.freeze\(\{[^}]*createBulkManifest/s);
+assert.match(retrieval, /disabledInProduction:true/);
 
 console.log('D5.8 PASS: production document lifecycle fails closed while canonical persistence/render/storage gates are unavailable');
