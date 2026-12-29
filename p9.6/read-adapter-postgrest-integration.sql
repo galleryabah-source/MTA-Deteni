@@ -62,7 +62,14 @@ using (id = (p9_6_it.current_actor_id())::uuid and active);
 
 create policy p9_6_it_membership_self on p9_6_it.mta_profile_scopes
 for select to authenticated
-using (profile_id = (p9_6_it.current_actor_id())::uuid and active);
+using (
+  profile_id = p9_6_it.current_actor_id()
+  and active
+  and exists (
+    select 1 from p9_6_it.mta_profiles p
+    where p.id = p9_6_it.current_actor_id() and p.active
+  )
+);
 
 create policy p9_6_it_scope_membership on p9_6_it.mta_scopes
 for select to authenticated
