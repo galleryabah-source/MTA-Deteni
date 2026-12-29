@@ -157,6 +157,16 @@ function documentActionLabel(status){
   const a=window.mtaDailyGuardReport.lifecycleAction(status);
   return a?.label||'';
 }
+function productionDocumentLocked(){
+  const adapter=window.mtaProductionStateAdapter;
+  return !!adapter?.isProduction?.() && (adapter?.isProductionPersistenceEnabled?.()!==true || window.mtaDailyGuardReport?.disabledInProduction===true);
+}
+function assertProductionDocumentCapability(action){
+  if(productionDocumentLocked())throw new Error('PRODUCTION_DOCUMENT_WORKFLOW_LOCKED:'+String(action||'UNKNOWN'));
+}
+function productionDocumentLockNotice(){
+  return '<div class="notice" role="status"><b>Dokumen operasional belum diaktifkan.</b> Runtime produksi masih read-only untuk lifecycle dokumen. Draft, perubahan status, rendering PDF, dan bulk download memerlukan canonical document transaction, renderer terverifikasi, serta private-storage download adapter. Tidak ada data sintetis yang akan disimpan sebagai laporan operasional.</div>';
+}
 function reportFilterState(){
   return {
     date:document.getElementById('d57Date')?.value||'',
@@ -193,6 +203,7 @@ function selectAllFinalReports(checked){
   document.querySelectorAll('.d57-select').forEach(x=>{const row=db.documents.find(r=>(r.documentId||r.id)===x.value);x.checked=!!checked&&row?.status==='FINAL'});
 }
 function showRevisionHistory(id){
+  try{assertProductionDocumentCapability('REVISION_HISTORY')}catch(err){toast('Revision history belum aktif: '+err.message);return}
   const history=window.mtaDailyGuardD57.buildRevisionHistory(db.documents,id);
   if(!history.length){toast('Revision history tidak ditemukan');return}
   const rows=history.map(r=>'<tr><td>Rev '+esc(r.revision||1)+'</td><td>'+esc(r.documentId||r.id)+'</td><td>'+documentStatusBadge(r.status)+'</td><td>'+esc(r.createdAt||'')+'</td><td>'+esc(r.revisionOf||'—')+'</td><td><button class="btn small" onclick="closeModal();previewReport(\''+esc(r.documentId||r.id)+'\')">Preview</button></td></tr>').join('');
@@ -200,6 +211,7 @@ function showRevisionHistory(id){
   audit('DOCUMENT_REVISION_HISTORY_VIEW','DOCUMENT',id); save();
 }
 function prepareBulkDownloadManifest(){
+  try{assertProductionDocumentCapability('BULK_DOWNLOAD')}catch(err){toast('Bulk download belum aktif: '+err.message);return}
   const ids=selectedFinalReportIds();
   try{
     const manifest=window.mtaDailyGuardD57.createBulkManifest(db.documents,ids,reportFilterState());
@@ -213,10 +225,11 @@ function prepareBulkDownloadManifest(){
 }
 function documents(v){
   const body='<div class="toolbar"><button class="btn primary" onclick="generateReport()">+ Draft Laporan Harian</button><label class="field" style="min-width:145px"><span class="label">Tanggal</span><input id="d57Date" type="date" onchange="applyDailyReportFilters()"></label><label class="field" style="min-width:130px"><span class="label">Regu</span><select id="d57Regu" onchange="applyDailyReportFilters()"><option value="">Semua Regu</option>'+reportFilterOptions('reguId')+'</select></label><label class="field" style="min-width:130px"><span class="label">Shift</span><select id="d57Shift" onchange="applyDailyReportFilters()"><option value="">Semua Shift</option>'+reportFilterOptions('shiftId')+'</select></label><button class="btn" onclick="clearDailyReportFilters()">Reset</button><button class="btn" onclick="renderDailyReportRows()">↻ Refresh</button></div><div class="toolbar"><label><input type="checkbox" onchange="selectAllFinalReports(this.checked)"> Pilih semua FINAL</label><button class="btn" onclick="prepareBulkDownloadManifest()">Siapkan Bulk Download</button><span id="d57Count" class="muted"></span></div><div class="notice">D5.7: filter tanggal/regu/shift, revision history, single-report download audit, dan fondasi bulk ZIP. Bulk saat ini menghasilkan manifest JSON deterministik; pembuatan ZIP aktual menunggu adapter storage/PDF yang digovernance. Runtime tetap synthetic-only.</div><div class="tablewrap" style="margin-top:12px"><table class="table"><thead><tr><th>✓</th><th>ID</th><th>Tipe</th><th>Regu</th><th>Shift</th><th>Tanggal</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="d57Rows"></tbody></table></div>';
-  v.innerHTML=shell('Dokumen','Workflow terkontrol dan retrieval surface D5.7 tanpa database production.',body);
+  v.innerHTML=shell('Dokumen','Workflow terkontrol dan retrieval surface D5.7.',(productionDocumentLocked()?productionDocumentLockNotice():'')+body);
   renderDailyReportRows();
 }
 function documentWorkflowButtons(d){
+  if(productionDocumentLocked())return '<span class="muted">Lifecycle produksi terkunci — menunggu canonical gate</span>';
   const id=d.documentId||d.id,status=d.status||'DRAFT';
   const out=[];
   if(status==='DRAFT')out.push('<button class="btn small primary" onclick="validateReport(\''+esc(id)+'\')">Validate</button>');
@@ -229,14 +242,17 @@ function documentWorkflowButtons(d){
   return out.join(' ');
 }
 async function generateReport(){
+  try{assertProductionDocumentCapability('CREATE_DRAFT')}catch(err){toast('Pembuatan draft belum aktif: '+err.message);return}
   openModal(`<div class="dialoghead"><h2>Draft Laporan Harian Regu Jaga</h2><button class="x" onclick="closeModal()">×</button></div><form id="rForm" class="formgrid"><div class="field"><label>Tanggal</label><input name="date" type="date" value="${new Date().toISOString().slice(0,10)}" required></div><div class="field"><label>Regu</label><select name="regu"><option>Bravo</option><option>Alpha</option><option>Charlie</option><option>Delta</option></select></div><div class="field"><label>Shift</label><select name="shift"><option>Pagi</option><option>Siang</option><option>Malam</option></select></div><div class="field"><label>Waktu Mulai</label><input name="time" value="07.00–14.00 WIB" required></div><div class="field full"><label>Catatan handover</label><textarea name="note" rows="3" required>Seluruh data pada preview ini bersifat sintetis.</textarea></div><div class="actions full"><button type="button" class="btn" onclick="closeModal()">Batal</button><button class="btn primary">Buat Draft</button></div></form>`);
   document.getElementById('rForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),documentId=uid('RPT');const r={documentId,correlationId:uid('COR'),documentType:window.mtaDailyGuardReport.TYPE,reportDate:f.get('date'),officeId:'MTA-SYNTHETIC-OFFICE',reguId:f.get('regu'),shiftId:f.get('shift'),startAt:f.get('time'),status:'DRAFT',templateVersion:window.mtaDailyGuardReport.VERSION,createdAt:now(),sourceRecordIds:[...db.detainees.map(x=>x.id),...db.movements.map(x=>x.id),...db.leaves.map(x=>x.id)],evidence:null,addressees:[{id:'SYN-ADD-01',label:'Pejabat/Pengawas Berwenang'}],handover:{incomingRegu:f.get('regu'),shift:f.get('shift'),attendanceStatus:'SYNTHETIC / VERIFIED FOR DEMO',note:f.get('note')},blockControl:[{id:'SYN-BLOCK-01'}],guardPost:[{id:'SYN-POST-01'}],detaineeActivity:[{id:'SYN-ACT-01'}],escortActivity:[{id:'SYN-ESCORT-01'}],mealDistribution:[{id:'SYN-MEAL-01'}],endHandover:{id:'SYN-END-01'},signatories:[{role:'Duty Commander',name:'SYNTHETIC OFFICER',identifier:'SYNTHETIC'}],photos:[],revision:1,sections:{cover:{},addressee:{text:'Kepada pejabat/pengawas yang berwenang sesuai matriks otorisasi.'},handover:{incomingRegu:f.get('regu'),shift:f.get('shift'),attendanceStatus:'SYNTHETIC / VERIFIED FOR DEMO',note:f.get('note')},block_control:{time:f.get('time'),headcount:db.detainees.filter(x=>x.status==='AKTIF').length,result:'Synthetic control check; does not represent operational conditions.'},guard_post:{activity:'Synthetic post/CCTV readiness verification.',result:'Synthetic only; operational condition not asserted.'},activity:{description:'Synthetic detainee activity supervision.',time:f.get('time'),location:'Synthetic location',result:'Structured activity placeholder awaiting verified source record.'},escort:{count:db.movements.filter(x=>x.type==='ESCORT').length,destination:'Synthetic destination',purpose:'Synthetic purpose',activity:'Synthetic escort activity.'},meal:{time:f.get('time'),result:'Synthetic scheduled-service check.',distributionStatus:'Synthetic only.'},end_handover:{time:f.get('time'),incomingRegu:'Next synthetic team',condition:'Synthetic handover condition.',outstandingIssues:'No operational issue asserted.'},closing:{statement:'This synthetic report is generated from controlled demo records and is not an operational report.'},closing_page:{}}};r.evidence=buildReportEvidence(r);const created=await window.MTADeteniDomainCommandsV2?.createDocument(db,r);if(!created?.ok){toast('Draft ditolak: '+(created?.code||'CANONICAL_COMMAND_UNAVAILABLE'));return}if(window.mtaProductionStateAdapter?.isProduction?.()){if(created?.state)db=structuredClone(created.state)}else if(!save())return;closeModal();render();previewReport(documentId);toast('Draft dibuat — lakukan Validate untuk melanjutkan')};
 }
 async function validateReport(id){
+  try{assertProductionDocumentCapability('VALIDATE')}catch(err){toast('Validasi belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   try{window.mtaDailyGuardReport.validate(r);validateReportEvidence(r);const result=await window.MTADeteniDomainCommandsV2?.transitionDocument(db,id,'VALIDATED');if(!result?.ok)throw new Error(result?.code||'DOCUMENT_TRANSITION_FAILED');if(window.mtaProductionStateAdapter?.isProduction?.()){if(result?.state)db=structuredClone(result.state)}else if(!save())return;render();previewReport(id);toast('Validation PASS — dokumen VALIDATED')}catch(err){audit('DOCUMENT_VALIDATE_FAILED','DOCUMENT',id,'FAILED');toast('Validation gagal: '+err.message)}
 }
 async function generateValidatedReport(id){
+  try{assertProductionDocumentCapability('GENERATE')}catch(err){toast('Generate belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   try{
     if(r.status!=='VALIDATED')throw new Error('REPORT_NOT_VALIDATED');
@@ -256,18 +272,22 @@ function workflowNote(title,submitLabel,callback){
   document.getElementById('workflowNoteForm').onsubmit=async e=>{e.preventDefault();const note=new FormData(e.target).get('note');await callback(String(note||'').trim())};
 }
 async function startReview(id){
+  try{assertProductionDocumentCapability('START_REVIEW')}catch(err){toast('Review belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   workflowNote('Mulai Review','Masuk Review',async note=>{try{const result=await window.MTADeteniDomainCommandsV2?.transitionDocument(db,id,'IN_REVIEW',note);if(!result?.ok)throw new Error(result?.code||'DOCUMENT_TRANSITION_FAILED');if(window.mtaProductionStateAdapter?.isProduction?.()){if(result?.state)db=structuredClone(result.state)}else if(!save())return;closeModal();render();previewReport(id);toast('Dokumen masuk IN_REVIEW')}catch(err){toast('Review gagal: '+err.message)}});
 }
 async function approveReport(id){
+  try{assertProductionDocumentCapability('APPROVE')}catch(err){toast('Approval belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   workflowNote('Approve Laporan','Approve',async note=>{try{const result=await window.MTADeteniDomainCommandsV2?.transitionDocument(db,id,'APPROVED',note);if(!result?.ok)throw new Error(result?.code||'DOCUMENT_TRANSITION_FAILED');if(window.mtaProductionStateAdapter?.isProduction?.()){if(result?.state)db=structuredClone(result.state)}else if(!save())return;closeModal();render();previewReport(id);toast('Dokumen APPROVED — siap Finalize')}catch(err){toast('Approve gagal: '+err.message)}});
 }
 async function requestReportChanges(id){
+  try{assertProductionDocumentCapability('REQUEST_CHANGES')}catch(err){toast('Request changes belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   workflowNote('Request Changes','Minta Perubahan',async note=>{try{const result=await window.MTADeteniDomainCommandsV2?.transitionDocument(db,id,'CHANGES_REQUESTED',note);if(!result?.ok)throw new Error(result?.code||'DOCUMENT_TRANSITION_FAILED');if(window.mtaProductionStateAdapter?.isProduction?.()){if(result?.state)db=structuredClone(result.state)}else if(!save())return;closeModal();render();toast('Perubahan diminta — buat revision baru')}catch(err){toast('Request Changes gagal: '+err.message)}});
 }
 async function reviseReport(id){
+  try{assertProductionDocumentCapability('CREATE_REVISION')}catch(err){toast('Revision belum aktif: '+err.message);return}
   const source=documentById(id);if(!source)return;
   try{
     if(source.status!=='CHANGES_REQUESTED')throw new Error('REPORT_NOT_IN_CHANGES_REQUESTED');
@@ -275,10 +295,12 @@ async function reviseReport(id){
   }catch(err){toast('Revision gagal: '+err.message)}
 }
 async function finalizeReport(id){
+  try{assertProductionDocumentCapability('FINALIZE')}catch(err){toast('Finalisasi belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   try{const result=await window.MTADeteniDomainCommandsV2?.transitionDocument(db,id,'FINAL');if(!result?.ok)throw new Error(result?.code||'DOCUMENT_TRANSITION_FAILED');if(window.mtaProductionStateAdapter?.isProduction?.()){if(result?.state)db=structuredClone(result.state)}else if(!save())return;render();toast('Dokumen FINAL dan immutable')}catch(err){toast('Finalize gagal: '+err.message)}
 }
 function downloadReport(id){
+  try{assertProductionDocumentCapability('DOWNLOAD_PDF')}catch(err){toast('Download PDF belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   if(r.status!=='FINAL'){toast('Download hanya tersedia untuk dokumen FINAL');return}
   window.mtaDailyGuardReport.ensureStyles();
@@ -288,6 +310,7 @@ function downloadReport(id){
 }
 function reportHtml(r){window.mtaDailyGuardReport.ensureStyles();return window.mtaDailyGuardReport.render(r)}
 function previewReport(id){
+  try{assertProductionDocumentCapability('PREVIEW')}catch(err){toast('Preview dokumen belum aktif: '+err.message);return}
   const r=documentById(id);if(!r)return;
   window.mtaDailyGuardReport.ensureStyles();
   const finalOnly=r.status==='FINAL';
