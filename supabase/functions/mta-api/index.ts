@@ -29,6 +29,19 @@ const SCOPED_MUTATION_RESOURCES=new Set(["detainees","placements","movements","l
 const denyAuthorization=(reasonCode)=>({allowed:false,reasonCode,policyVersion:AUTHZ_POLICY_VERSION});
 const allowAuthorization=()=>({allowed:true,reasonCode:"ALLOW",policyVersion:AUTHZ_POLICY_VERSION});
 
+const resolveActiveWriteScope=async({admin,userId,requestedScopeId})=>{
+  const result=await admin.from("mta_profile_scopes").select("scope_id")
+    .eq("profile_id",userId).eq("active",true).limit(2);
+  if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
+  const memberships=result.data||[];
+  if(requestedScopeId){
+    const match=memberships.find(row=>row.scope_id===requestedScopeId);
+    return match?{ok:true,scopeId:match.scope_id}:{ok:false,error:"SCOPE_DENIED"};
+  }
+  if(memberships.length===1&&memberships[0]?.scope_id)return {ok:true,scopeId:memberships[0].scope_id};
+  if(memberships.length===0)return {ok:false,error:"SCOPE_REQUIRED"};
+  return {ok:false,error:"SCOPE_SELECTION_REQUIRED"};
+};
 const normalizeIdentityText=(value)=>String(value??'').normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const normalizeIdentityCompact=(value)=>normalizeIdentityText(value).replace(/\s+/g,"");
 const normalizeIdentityPassport=(value)=>String(value??'').toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -582,9 +595,9 @@ Deno.serve(async(req)=>{
       return json(req,{ok:false,error:errorCode,resource,requestId,correlationId},405,{requestId,correlationId});
     }
     if(["blocks","rooms","detainees"].includes(resource)){
-      const scoped=await admin.from("mta_profile_scopes").select("scope_id").eq("profile_id",user.id).eq("active",true).limit(1).maybeSingle();
-      if(scoped.error||!scoped.data?.scope_id)return json(req,{ok:false,error:"SCOPE_REQUIRED"},409);
-      canonicalScopeId=scoped.data.scope_id;
+      const scopeDecision=await resolveActiveWriteScope({admin,userId:user.id,requestedScopeId:body?.scope_id??null});
+      if(!scopeDecision.ok)return json(req,{ok:false,error:scopeDecision.error},scopeDecision.error==="SCOPE_LOOKUP_FAILED"?500:409);
+      canonicalScopeId=scopeDecision.scopeId;
     }
     if(resource==="detainees" && req.method==="POST"){
       const identityResolution=await resolveDetaineeIdentityCandidates({admin,scopeId:canonicalScopeId,body});
