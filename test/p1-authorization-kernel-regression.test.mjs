@@ -167,7 +167,9 @@ test('generic mutation policy denies unsupported related-resource POST before sc
 
 test('Block and Room creation resolve a bounded active scope membership',()=>{
   assert.match(api,/const resolveActiveWriteScope=async/);
-  assert.match(api,/\.eq\("profile_id",userId\)\.eq\("active",true\)/);\n  assert.match(api,/const result=await base\.limit\(2\)/);\n  assert.match(api,/base\.eq\("scope_id",requestedScopeId\)\.maybeSingle\(\)/);
+  assert.match(api,/\.eq\("profile_id",userId\)\.eq\("active",true\)/);
+  assert.match(api,/const result=await base\.limit\(2\)/);
+  assert.match(api,/base\.eq\("scope_id",requestedScopeId\)\.maybeSingle\(\)/);
   assert.match(api,/error:"SCOPE_SELECTION_REQUIRED"/);
   assert.match(api,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
   assert.match(api,/if\(resource==="blocks"&&req\.method==="POST"\)\{\s*body=\{\.\.\.body,scope_id:canonicalScopeId\};/);
