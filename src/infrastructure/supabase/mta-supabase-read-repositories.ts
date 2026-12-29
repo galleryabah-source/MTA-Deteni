@@ -168,7 +168,7 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
   const scopes: ScopeReadRepository = {
     getActiveScope: async (context) => {
       assertBoundContext(context);
-      if (!(await hasActiveScopeAccess(client, actorId, context.scopeId))) return null;
+      if (!(await hasActiveMembership(client, actorId, context.scopeId))) return null;
       const data = await run(client.from("mta_scopes").select(SCOPE_COLUMNS)
         .eq("id", context.scopeId).eq("active", true).limit(1).maybeSingle());
       return data == null ? null : mapScope(data);
