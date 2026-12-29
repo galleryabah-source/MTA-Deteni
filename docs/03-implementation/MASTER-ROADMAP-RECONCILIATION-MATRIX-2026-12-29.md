@@ -298,3 +298,28 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Verify the generic mutation RPC cannot alter `scope_id` through alternate payload aliases or indirect fields.
 - Reconcile source-level assertions with an isolated PostgreSQL test of persisted scope invariants.
 - Keep production readiness NO-GO until all required gates are evidenced.
+
+
+## 14. P0 authorization follow-up — NULL scope rebind and internal movement RPC ACL (2026-12-29)
+
+### PR #347 — generic detainee scope immutability
+- Current head: `8f3f8aa9e95fbedca3ef6746f9e65bcea532007d`; base remains main at `27e194071b0980135504f363fad2f4a10834e6a1`; PR remains Draft/open/unmerged.
+- A second review tightened the guard from checking only non-null persisted scopes to rejecting every non-POST request where `requestedScopeId !== currentScopeId`. This also denies the previously uncovered `NULL → scope` rebind case.
+- Commits: `84231fdcaf73d516f9d3f43c3b6cc21b8d9a330c` (guard) and `8f3f8aa9e95fbedca3ef6746f9e65bcea532007d` (regression assertion).
+- Exact-head workflow snapshot: Feature Verification, Static Integration Gate, P1 Runtime Observation, P9.13 Kernel Certification and NID Concurrency Certification completed PASS. Device Regression, Domain CI and End-to-End Journey Certification were still in progress at the latest refresh. Do not claim 8/8 completion for this head yet.
+
+### PR #349 — SECURITY DEFINER internal function ACL
+- Current head: `def3f97cbe4016930321e35bc18ff6e389d1824a`; PR remains Draft/open/unmerged; migration remains authored only and has not been applied.
+- Review found that the replacement migration recreated `mta_internal.execute_movement_transaction` as SECURITY DEFINER without explicitly revoking EXECUTE from `PUBLIC`, `anon`, and `authenticated`. The original migration also did not establish an explicit deny-by-default ACL for this internal function.
+- The hardening migration now revokes EXECUTE from `PUBLIC`, `anon`, and `authenticated`, then grants it only to `service_role`. The public wrapper is likewise explicitly revoked from those roles and granted to `service_role`.
+- Commit `eaec886448cc1d8c9acc5612a3e317f4cf7ed7a7` adds the ACL statements; commit `def3f97cbe4016930321e35bc18ff6e389d1824a` adds source regression assertions.
+- The prior head had 10/10 workflow PASS. That evidence does not certify the ACL follow-up head. At latest exact-head lookup, no workflow runs had yet appeared for `def3f97c...`; status is pending, not PASS.
+
+### PR #348 — detainee notes
+- Exact-head workflow lookup for `956fd51a8b743e801fcbe456696a5f12d82a59db` returned 10/10 completed PASS, including P9.6 Local PostgreSQL Reconciliation.
+- The PR body still correctly states the migration has not been applied to any database. Workflow PASS is CI evidence, not approval to apply the migration.
+
+### Gate and disposition
+- Keep #347, #348, #349 and #354 Draft/open pending combined review, exact-head CI, and required isolated PostgreSQL behavioral evidence.
+- Verify direct EXECUTE denial for anon/authenticated and success for service_role in disposable PostgreSQL; static ACL assertions alone are insufficient.
+- Continue to preserve main baseline `27e194071b0980135504f363fad2f4a10834e6a1`, Migration Freeze=TRUE, production writes OFF, AI OFF, and no production deployment.
