@@ -198,7 +198,9 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
       assertDetaineePageSize(query.pageSize);
       if (query.after) assertCursor(query.after);
       if (!(await hasActiveScopeAccess(client, actorId, query.context.scopeId))) {
-        return { items: [], nextCursor: null, hasMore: false };
+        // Do not conflate an authorization failure with a legitimate empty page.
+        // The Edge route must map this stable code to 403 without exposing rows.
+        throw new Error("MTA_READ_SCOPE_ACCESS_DENIED");
       }
       let request = client.from("mta_detainees").select(DETAINEE_COLUMNS)
         .eq("scope_id", query.context.scopeId)
