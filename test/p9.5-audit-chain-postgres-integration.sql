@@ -14,6 +14,8 @@ declare
   v_result jsonb;
   v_message text;
 begin
+  -- Simulate values reserved by transactions that later roll back.
+  perform nextval('public.mta_audit_sequence_seq'::regclass);
   insert into public.mta_audit_events(
     action,resource_type,resource_id,result,actor_user_id,
     request_id,correlation_id,occurred_at,metadata
@@ -24,6 +26,9 @@ begin
   )
   returning id,audit_epoch,audit_sequence,event_hash
   into v_first_id,v_epoch,v_first_sequence,v_first_hash;
+
+  -- Burn another sequence value to prove gaps between committed events are valid.
+  perform nextval('public.mta_audit_sequence_seq'::regclass);
 
   -- Deliberately earlier event time: chain order must follow audit_sequence,
   -- not caller-supplied occurred_at or UUID ordering.
@@ -38,8 +43,8 @@ begin
   returning id,audit_epoch,audit_sequence,previous_hash
   into v_second_id,v_epoch,v_second_sequence,v_second_previous_hash;
 
-  if v_first_sequence is null or v_second_sequence<>v_first_sequence+1 then
-    raise exception 'P95_AUDIT_SEQUENCE_NOT_MONOTONIC';
+  if v_first_sequence is null or v_second_sequence<=v_first_sequence+1 then
+    raise exception 'P95_AUDIT_SEQUENCE_GAP_FIXTURE_NOT_CREATED';
   end if;
   if v_second_previous_hash is distinct from v_first_hash then
     raise exception 'P95_AUDIT_HASH_LINK_INVALID';
@@ -80,7 +85,15 @@ begin
     raise exception 'P95_AUDIT_TAMPER_NOT_DETECTED:%',v_result;
   end if;
 
-  update public.mta_audit_events set result='SUCCESS'
+  -- An active-epoch event missing its sequence is not a legitimate gap.
+  update public.mta_audit_events set result='SUCCESS',audit_sequence=null
+  where id=v_second_id;
+  v_result:=public.mta_verify_audit_integrity();
+  if v_result->>'reason'<>'ACTIVE_EPOCH_SEQUENCE_MISSING' then
+    raise exception 'P95_AUDIT_MISSING_ACTIVE_SEQUENCE_NOT_DETECTED:%',v_result;
+  end if;
+
+  update public.mta_audit_events set audit_sequence=v_second_sequence
   where id=v_second_id;
   perform set_config('session_replication_role','origin',true);
 
