@@ -367,3 +367,11 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Verified scenarios in disposable PostgreSQL: first execution, authorized replay returns same movement ID, movement/placement/outbox/idempotency side effects remain unique, membership-revoked replay is denied, changed request hash is denied, and OWNER without active membership is denied.
 - Full exact-head ten-workflow suite is not yet complete: at refresh P1 Runtime Observation, Static Integration Gate, Feature Verification, P9.6, and NID Concurrency were completed PASS; Domain CI, Device Regression, E2E, P9.13, and Production Readiness were still running or queued.
 - PR #347 exact-head `8f3f8aa9e95fbedca3ef6746f9e65bcea532007d` has 8/8 workflows PASS, including Device Regression.
+
+
+### P9.6 generic mutation behavioral authorization coverage added (2026-12-29)
+- PR #347 advanced to `4c167a141ffb6a96d2bc792d43012ce6c250a32a`.
+- Added behavioral tests that execute the actual `authorizeGenericMutation` function extracted from the Edge Function with a deterministic query-builder double.
+- Cases: exact active membership POST allow; OWNER/ADMIN/EDITOR without membership deny; same-scope PATCH allow; cross-scope and NULL-to-scope detainee rebind deny; revoked membership deny; related-resource detainee rebind deny; missing target detainee deny.
+- Exact-head workflows queued at refresh; no PASS claim until CI completes.
+- PR #349 exact head `b71b1df8ef606f6b8a1a891e348c5be65f8d516b` now has 10/10 workflows PASS, including the P9.6 disposable PostgreSQL movement replay behavioral test.
