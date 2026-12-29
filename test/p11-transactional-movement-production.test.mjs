@@ -38,3 +38,9 @@ test("P9.6.10 validates actor and exact active scope before idempotency replay",
   assert.doesNotMatch(hardening,/a\.role not in \('OWNER','ADMIN'\) and not exists/);
   assert.match(hardening,/P11_DETAINEE_SCOPE_DENIED/);
 });
+
+test("P9.6.10 restricts internal movement transaction execution to service_role",()=>{
+  assert.match(hardening,/revoke all on function mta_internal\\.execute_movement_transaction\\(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz\\) from public, anon, authenticated/);
+  assert.match(hardening,/grant execute on function mta_internal\\.execute_movement_transaction\\(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz\\) to service_role/);
+  assert.match(hardening,/revoke all on function public\\.mta_execute_movement_transaction\\(text,text,uuid,uuid,uuid,text,text,text,text,timestamptz\\) from public, anon, authenticated/);
+});
