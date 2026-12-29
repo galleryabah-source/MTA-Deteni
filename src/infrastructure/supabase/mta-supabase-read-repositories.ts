@@ -132,14 +132,20 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
   scopes: ScopeReadRepository;
   detainees: DetaineeReadRepository;
 }> {
+  const { client, actorId } = options;
+  assertUuid(actorId, "MTA_ACTOR_ID_INVALID");
+  const assertBoundContext = (context: Readonly<{ actorId: MtaActorId; scopeId: MtaScopeId }>) => {
+    assertScopedReadContext(context);
+    if (context.actorId !== actorId) throw new Error("MTA_READ_ACTOR_CONTEXT_MISMATCH");
+  };
+
   const identity: IdentityReadRepository = {
-    getActiveProfile: async (actorId) => {
-      assertUuid(actorId, "MTA_ACTOR_ID_INVALID");
-      const data = await run(client.from("mta_profiles").select(PROFILE_COLUMNS).eq("id", actorId).eq("active", true).limit(1).maybeSingle());
+    getCurrentProfile: async () => {
+      const data = await run(client.from("mta_profiles").select(PROFILE_COLUMNS)
+        .eq("id", actorId).eq("active", true).limit(1).maybeSingle());
       return data == null ? null : mapProfile(data);
     },
-    listActiveMemberships: async (actorId) => {
-      assertUuid(actorId, "MTA_ACTOR_ID_INVALID");
+    listActiveMemberships: async () => {
       const data = await run(client.from("mta_profile_scopes").select(MEMBERSHIP_COLUMNS)
         .eq("profile_id", actorId).eq("active", true).limit(MTA_READ_REPOSITORY_LIMITS.maxPageSize + 1));
       if (!Array.isArray(data)) throw new Error("MTA_READ_ROW_INVALID");
@@ -154,8 +160,8 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
 
   const scopes: ScopeReadRepository = {
     getActiveScope: async (context) => {
-      assertScopedReadContext(context);
-      if (!(await hasActiveMembership(client, context.actorId, context.scopeId))) return null;
+      assertBoundContext(context);
+      if (!(await hasActiveMembership(client, actorId, context.scopeId))) return null;
       const data = await run(client.from("mta_scopes").select(SCOPE_COLUMNS)
         .eq("id", context.scopeId).eq("active", true).limit(1).maybeSingle());
       return data == null ? null : mapScope(data);
@@ -164,15 +170,15 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
 
   const detainees: DetaineeReadRepository = {
     getById: async (context, detaineeId) => {
-      assertScopedReadContext(context);
+      assertBoundContext(context);
       assertUuid(detaineeId, "MTA_DETAINEE_ID_INVALID");
-      if (!(await hasActiveMembership(client, context.actorId, context.scopeId))) return null;
+      if (!(await hasActiveMembership(client, actorId, context.scopeId))) return null;
       const data = await run(client.from("mta_detainees").select(DETAINEE_COLUMNS)
         .eq("id", detaineeId).eq("scope_id", context.scopeId).limit(1).maybeSingle());
       return data == null ? null : mapDetainee(data);
     },
     listPage: async (query) => {
-      assertScopedReadContext(query.context);
+      assertBoundContext(query.context);
       assertDetaineePageSize(query.pageSize);
       if (query.after) assertCursor(query.after);
       if (!(await hasActiveMembership(client, actorId, query.context.scopeId))) {
@@ -184,8 +190,6 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
         .order("id", { ascending: true });
       if (query.after) {
         const cursor = query.after;
-        // Strictly validate cursor atoms before interpolating into PostgREST's
-        // filter grammar; both values are restricted to ISO UTC + UUID.
         request = request.or("created_at.gt." + cursor.createdAt + ",and(created_at.eq." + cursor.createdAt + ",id.gt." + cursor.id + ")");
       }
       const data = await run(request.limit(query.pageSize + 1));
@@ -193,12 +197,11 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
       const hasMore = data.length > query.pageSize;
       const page = data.slice(0, query.pageSize).map(mapDetainee);
       const last = page.at(-1);
-      const result: ReadPage<MtaDetaineeReadModel> = {
+      return {
         items: page,
         nextCursor: hasMore && last ? { createdAt: last.createdAt, id: last.id } : null,
         hasMore,
       };
-      return result;
     },
   };
 
