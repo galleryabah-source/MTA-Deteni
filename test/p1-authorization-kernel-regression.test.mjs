@@ -182,3 +182,31 @@ test('Room creation requires an active Block in the same canonical scope',()=>{
 test('Block and Room generic PATCH/DELETE are closed in favor of master commands',()=>{
   assert.match(api,/if\(\(resource==="blocks"\|\|resource==="rooms"\)&&\(req\.method==="PATCH"\|\|req\.method==="DELETE"\)\)/);
 });
+
+
+// Behavioral contract for deterministic scope resolution on master-data creation.
+const scopeResolverSource=extractFunction(api,'resolveActiveWriteScope','\nconst normalizeIdentityText=');
+const resolveScope=vm.runInNewContext(scopeResolverSource+'\nresolveActiveWriteScope',{});
+const makeScopeAdmin=rows=>({from(){const filters=[];let max=Infinity;const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},limit(n){max=n;return q;},then(resolve,reject){return Promise.resolve({data:rows.filter(r=>filters.every(([k,v])=>r[k]===v)).slice(0,max),error:null}).then(resolve,reject);}};return q;}});
+test('scope resolver infers only a single active membership',async()=>{
+  const result=await resolveScope({admin:makeScopeAdmin([{profile_id:actor,scope_id:scopeA,active:true}]),userId:actor});
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:true,scopeId:scopeA});
+});
+test('scope resolver requires explicit selection for multiple active memberships',async()=>{
+  const rows=[{profile_id:actor,scope_id:scopeA,active:true},{profile_id:actor,scope_id:scopeB,active:true}];
+  const missing=await resolveScope({admin:makeScopeAdmin(rows),userId:actor});
+  assert.deepEqual(JSON.parse(JSON.stringify(missing)),{ok:false,error:'SCOPE_SELECTION_REQUIRED'});
+  const selected=await resolveScope({admin:makeScopeAdmin(rows),userId:actor,requestedScopeId:scopeB});
+  assert.deepEqual(JSON.parse(JSON.stringify(selected)),{ok:true,scopeId:scopeB});
+});
+test('scope resolver denies unassigned scope and rejects actors with no active membership',async()=>{
+  const rows=[{profile_id:actor,scope_id:scopeA,active:true}];
+  const denied=await resolveScope({admin:makeScopeAdmin(rows),userId:actor,requestedScopeId:scopeB});
+  const absent=await resolveScope({admin:makeScopeAdmin([]),userId:actor});
+  assert.deepEqual(JSON.parse(JSON.stringify(denied)),{ok:false,error:'SCOPE_DENIED'});
+  assert.deepEqual(JSON.parse(JSON.stringify(absent)),{ok:false,error:'SCOPE_REQUIRED'});
+});
+test('master-data create route uses bounded scope resolution, never arbitrary first membership',()=>{
+  assert.match(api,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
+  assert.doesNotMatch(api,/\.eq\("profile_id",user\.id\)\.eq\("active",true\)\.limit\(1\)\.maybeSingle\(\)/);
+});
