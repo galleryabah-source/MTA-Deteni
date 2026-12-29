@@ -32,6 +32,11 @@ test("document renderer rejects empty and oversized output",async()=>{
  await assert.rejects(()=>renderCertifiedDocument({request,renderer,maxOutputBytes:4}),/DOCUMENT_RENDER_OUTPUT_SIZE_INVALID/);
 });
 
+test("document renderer rejects content that does not match the declared file format",async()=>{
+ const invalid={...renderer,render:async()=>bytes("not-a-pdf")};
+ await assert.rejects(()=>renderCertifiedDocument({request,renderer:invalid,maxOutputBytes:1024}),/DOCUMENT_RENDER_FORMAT_SIGNATURE_INVALID/);
+});
+
 test("document artifact verifier detects post-render byte mutation",async()=>{
  const artifact=await renderCertifiedDocument({request,renderer,maxOutputBytes:1024});
  const altered={...artifact,bytes:bytes("tampered")};
