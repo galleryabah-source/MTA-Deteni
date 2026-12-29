@@ -123,6 +123,18 @@ test("P9.6 detainee list uses bounded stable keyset pagination", async () => {
   assert.ok(query?.filters.some(([kind, key, value]) => kind === "eq" && key === "scope_id" && value === SCOPE));
 });
 
+test("P9.6 PostgreSQL microsecond timestamp cursors with offsets are accepted", async () => {
+  const { client, repositories } = fixture();
+  await repositories.detainees.listPage({
+    context: { actorId: ACTOR as never, scopeId: SCOPE as never },
+    pageSize: 20,
+    after: { createdAt: "2026-12-01T00:00:00.123456+00:00", id: DETAINEE },
+  });
+  const query = client.queries.find((q) => q.table === "mta_detainees");
+  assert.ok(query?.filters.some(([kind, key, value]) =>
+    kind === "or" && key === "expression" && String(value).includes("2026-12-01T00:00:00.123456+00:00")));
+});
+
 test("P9.6 invalid cursor is rejected before query execution", async () => {
   const { client, repositories } = fixture();
   await assert.rejects(() => repositories.detainees.listPage({
