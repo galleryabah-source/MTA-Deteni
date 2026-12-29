@@ -26,6 +26,9 @@ assert.match(policy,/rooms:\{POST:new Set\(\["OWNER","ADMIN"\]\)\}/);
 assert.match(api,/const authorizeGenericMutation=async/);
 assert.match(api,/return denyAuthorization\("PERMISSION_DENIED"\)/);
 assert.match(api,/return denyAuthorization\("SCOPE_DENIED"\)/);
+assert.doesNotMatch(api,/if\(role==="OWNER"\|\|role==="ADMIN"\) return allowAuthorization\(\)/);
+assert.match(api,/\.eq\("scope_id",requestedScopeId\)/);
+assert.match(api,/\.eq\("active",true\)\.maybeSingle\(\)/);
 assert.match(api,/return denyAuthorization\("SCOPE_REQUIRED"\)/);
 assert.match(api,/return allowAuthorization\(\)/);
 
