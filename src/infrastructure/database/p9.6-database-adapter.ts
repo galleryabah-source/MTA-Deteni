@@ -25,7 +25,7 @@ export type P96DatabaseHealth = Readonly<{
 }>;
 
 const READ_ONLY_ROLES = new Set<DatabaseRole>(["READ_ONLY", "REPORTING", "AI_PROCESSOR"]);
-const READ_ONLY_SIDE_EFFECT_PATTERN = /\\b(?:into|nextval|setval|set_config|pg_advisory_[a-z_]+|pg_notify|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink_exec)\\b|\\bfor\\s+(?:update|share|no\\s+key\\s+update|key\\s+share)\\b/i;
+const READ_ONLY_SIDE_EFFECT_PATTERN = /\b(?:into|nextval|setval|set_config|pg_advisory_[a-z_]+|pg_notify|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink_exec)\b|\bfor\s+(?:update|share|no\s+key\s+update|key\s+share)\b/i;
 
 function assertRoleQueryAllowed(role: DatabaseRole, query: DatabaseQuery): void {
   if (!READ_ONLY_ROLES.has(role)) return;
@@ -36,8 +36,8 @@ function assertRoleQueryAllowed(role: DatabaseRole, query: DatabaseQuery): void 
   // side-effect functions.
   const sql = query.text.trim();
   if (
-    !/^select\\b/i.test(sql) ||
-    /[;]|--|\\/\\*/.test(sql) ||
+    !/^select\b/i.test(sql) ||
+    /[;]|--|\/\*/.test(sql) ||
     READ_ONLY_SIDE_EFFECT_PATTERN.test(sql)
   ) {
     throw new Error("DATABASE_ROLE_WRITE_BLOCKED");
