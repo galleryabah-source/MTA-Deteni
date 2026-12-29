@@ -103,7 +103,7 @@ All PRs below were open and draft at audit time. None is treated as merged into 
 | PR | Head SHA | Scope | Latest observed CI at exact SHA | Audit disposition |
 |---|---|---|---|---|
 | #344 | bbfd78cf53ae8e888c3c8e64f1d56832d08ea9d6 | P9.6 adapter boundary, scoped read integration, runtime audit | 10/10 PASS | Review dependency/base drift; open/draft |
-| #345 | c7b85c51a4db1cae0fc7b68ef7e8153decdf3f04 | OWNER/ADMIN exact membership policy | 1 workflow PASS observed | Depends on #344 branch; reconcile before merge |
+| #345 | c7b85c51a4db1cae0fc7b68ef7e8153decdf3f04 | Large documentation/source-audit bundle: P9.2–P9.6 contracts, policy decision, catalog SQL/test artifacts, and admin settings UI changes | 1 workflow PASS observed (MTA Feature Verification only) | Targets #344 branch; 132 changed files / 150 commits relative to #344 base. Not a policy-only PR; requires full scope and runtime-impact review |
 | #346 | 243b2a9d8ca0d9120004f85d0e005c083b95e896 | Authorization bypass source audit | E2E FAIL; other observed workflows PASS | Documentation/source audit; open/draft |
 | #347 | ce274482a7112e9f257daaf731728c34fd326a7b | Generic mutation exact-scope auth | 8/8 PASS | Not merged; review against #344/#345 |
 | #348 | 956fd51a8b743e801fcbe456696a5f12d82a59db | Detainee notes scope auth + forward-only SQL | 10/10 PASS | Migration remains unmerged and governed |
@@ -116,7 +116,7 @@ All PRs below were open and draft at audit time. None is treated as merged into 
 ### PR dependency and merge safety findings
 
 - PR #344 base SHA is 0f8b79855955b40d4ef1e78b6cdf290c289fcf5f while main baseline is 27e194071b0980135504f363fad2f4a10834e6a1. Comparison at audit time showed #344 branch one commit behind main and 88 commits ahead/diverged. Rebase/merge-base review is required; do not merge blind.
-- PR #345 targets PR #344 branch, not main. It must be deliberately rebased/retargeted or merged in a reviewed dependency sequence; do not assume the branch chain is safe.
+- PR #345 targets PR #344 branch, not main. Its head is 150 commits ahead of that base and its diff contains 132 files, including catalog SQL/test artifacts and `web/admin-settings-v9.js`; therefore it is a broad stacked change, not a small policy-document PR. Only one workflow (MTA Feature Verification) was observed PASS for its exact head. Do not retarget it to main or merge it as a policy-only change. First split or explicitly review the full dependency bundle and verify no executable/database behavior conflicts with Migration Freeze.
 - PR #347–#353 are independent branches from main at recorded heads, except as noted. Their shared workflow changes and overlapping auth/backup surfaces require cross-PR conflict review.
 - CI PASS on a PR head does not change main and does not authorize merge/deployment.
 
@@ -230,3 +230,36 @@ Re-run this matrix when any of the following occurs:
 - governance explicitly changes migration/production/AI constraints.
 
 Until then, this document remains an audit baseline and does not change the authoritative roadmap.
+
+
+## 12. P0 dependency deep-review addendum (2026-12-29)
+
+A follow-up inspection of current PR metadata, changed-file inventories, compare results and exact-head workflow runs refined the earlier dependency assessment:
+
+### PR #344
+- Still open/Draft, base main, head `bbfd78cf53ae8e888c3c8e64f1d56832d08ea9d6`, mergeable=true in the latest snapshot.
+- Compared with current main `27e194071b0980135504f363fad2f4a10834e6a1`: compare API reports diverged, 88 commits ahead and 1 behind, merge base `0f8b79855955b40d4ef1e78b6cdf290c289fcf5f`, with 27 changed paths in the diff.
+- Exact-head workflow lookup returned 10/10 successful workflows: NID Concurrency, P9.6 Local PostgreSQL Reconciliation, P1 Runtime Observation, P9.13 Kernel Certification, Feature Verification, Static Integration, Production Readiness, E2E Journey, Device Regression, Domain CI.
+- These results do not remove the source/runtime adapter findings recorded in PR #344 itself. Review diff and history before merge; do not equate CI success with full runtime adapter composition certification.
+
+### PR #345
+- Still open/Draft; base is branch `fix/p96-adapter-boundary-hardening-2026-12-29` at `bbfd78cf53ae8e888c3c8e64f1d56832d08ea9d6`; head `c7b85c51a4db1cae0fc7b68ef7e8153decdf3f04`.
+- Compare from #344 head to #345 head reports 150 commits ahead, 0 behind and 132 changed files.
+- Changed files include extensive P9.2/P9.3/P9.4/P9.5/P9.6 documentation, P9.6 catalog SQL, catalog static safety tests, settings navigation regression, and `web/admin-settings-v9.js`.
+- PR body describes documentation/source review, but changed-file inventory proves this is not a policy-only documentation packet: it includes SQL/test artifacts and a web admin settings source file. Inspect exact patches and classify every changed artifact before merge; verify no SQL execution/migration or runtime change is inadvertently treated as documentation-only.
+- Exact-head workflow lookup returned only one completed PASS: MTA Feature Verification. No broad 10/10 claim is supported.
+- Recommendation: keep #345 Draft/open; do not retarget to main or merge as a narrow policy PR. Split changes by coherent, independently reviewable scope if feasible, or perform a full 132-file review with explicit migration-freeze compatibility checks.
+
+### PR #347/#348 overlap
+- Both PRs modify `supabase/functions/mta-api/index.ts` and the same E2E/Device workflow files.
+- #347 changes generic mutation scope authorization; #348 changes detainee activity/health note scope authorization and adds a forward-only migration plus PostgreSQL/security tests.
+- These changes touch adjacent authorization boundaries but do not overlap the same exact hunk in the inspected patches. A combined review is still required because both establish the same exact-scope policy and both modify the same Edge API file.
+- #349 adds a separate movement transaction migration and tests; it enforces actor/profile/detainee exact-scope membership before idempotency replay. Its destination room validation remains after replay, so the intended replay contract must explicitly decide whether a previously committed replay remains valid if destination room state changes after the original operation.
+- No PR is merged by this addendum. Migration Freeze remains in force.
+
+### Updated next action
+1. Do not merge or retarget #345.
+2. Perform full patch-level review of #344 and identify any conflict with current main and #345's stacked base.
+3. Review #347/#348 together at the Edge API authorization boundary; preserve one canonical policy and avoid duplicate/contradictory checks.
+4. Review #349 replay semantics and disposable PostgreSQL coverage.
+5. Only after review, decide whether to split #345 or leave it as a separately gated documentation/source-audit bundle.
