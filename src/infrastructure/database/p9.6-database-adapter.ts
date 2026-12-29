@@ -73,14 +73,41 @@ export function createP96DatabaseAdapter(options: P96DatabaseAdapterOptions) {
     assertReady();
     if (!transactionId.trim()) throw new Error("TRANSACTION_ID_REQUIRED");
     const tx = await withTimeout(options.driver.begin(transactionId), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_BEGIN_TIMEOUT");
+    type TransactionLifecycle = "OPEN" | "COMMITTED" | "ROLLED_BACK" | "IN_DOUBT";
+    let lifecycle: TransactionLifecycle = "OPEN";
+    const assertTransactionOpen = () => {
+      if (lifecycle !== "OPEN") throw new Error("DATABASE_TRANSACTION_NOT_OPEN");
+      assertReady();
+    };
     return {
       transactionId,
       execute: async <Row extends object = Record<string, unknown>>(query: DatabaseQuery) => {
+        assertTransactionOpen();
         assertRoleQueryAllowed(options.config.role, query);
         return withTimeout(tx.execute<Row>(query), options.config.statementTimeoutMs, "DATABASE_QUERY_TIMEOUT");
       },
-      commit: async () => withTimeout(tx.commit(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_COMMIT_TIMEOUT"),
-      rollback: async () => withTimeout(tx.rollback(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_ROLLBACK_TIMEOUT"),
+      commit: async () => {
+        assertTransactionOpen();
+        try {
+          await withTimeout(tx.commit(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_COMMIT_TIMEOUT");
+          lifecycle = "COMMITTED";
+        } catch {
+          // A client-side timeout/error cannot prove that PostgreSQL did not
+          // commit. Never retry or continue this transaction automatically.
+          lifecycle = "IN_DOUBT";
+          throw new Error("DATABASE_TRANSACTION_COMMIT_OUTCOME_UNKNOWN");
+        }
+      },
+      rollback: async () => {
+        assertTransactionOpen();
+        try {
+          await withTimeout(tx.rollback(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_ROLLBACK_TIMEOUT");
+          lifecycle = "ROLLED_BACK";
+        } catch {
+          lifecycle = "IN_DOUBT";
+          throw new Error("DATABASE_TRANSACTION_ROLLBACK_OUTCOME_UNKNOWN");
+        }
+      },
     };
   };
 
