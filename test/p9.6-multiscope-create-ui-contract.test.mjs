@@ -42,3 +42,12 @@ test("scope choices remain presentation data; server still resolves and overwrit
   assert.match(api, /body=\{\.\.\.body,scope_id:canonicalScopeId\}/);
   assert.match(api, /SCOPE_SELECTION_REQUIRED/);
 });
+
+test("scope selection is limited to create operations and single-scope users are auto-selected", () => {
+  const runtime = read("web/mta-app-runtime-full.js");
+  const admin = read("web/admin-settings-v9.js");
+  assert.match(runtime, /\$\{!existing\?scopeOptions:''\}/);
+  assert.match(runtime, /activeScopes\.length===1/);
+  assert.match(admin, /scopes\.length>1\?/);
+  assert.match(admin, /String\(scopes\[0\]\?\.id\|\|''\)/);
+});
