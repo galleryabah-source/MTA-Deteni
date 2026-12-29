@@ -163,3 +163,22 @@ test('generic mutation policy denies unsupported related-resource POST before sc
   assert.equal(result.allowed,false);
   assert.equal(result.reasonCode,'RESOURCE_ACTION_DENIED');
 });
+
+
+test('Block and Room creation require an active profile scope before generic mutation',()=>{
+  assert.match(api,/if\(\["blocks","rooms","detainees"\]\.includes\(resource\)\)\{\s*const scoped=await admin\.from\("mta_profile_scopes"\)[\s\S]*?\.eq\("active",true\)/);
+  assert.match(api,/if\(resource==="blocks"&&req\.method==="POST"\)\{\s*body=\{\.\.\.body,scope_id:canonicalScopeId\};/);
+});
+test('Room creation requires an active Block in the same canonical scope',()=>{
+  const roomStart=api.indexOf('if(resource==="rooms"&&req.method==="POST")');
+  const roomEnd=api.indexOf('if(req.method==="POST" && resource==="movements"',roomStart);
+  const roomPath=api.slice(roomStart,roomEnd);
+  assert.ok(roomStart>=0&&roomEnd>roomStart);
+  assert.match(roomPath,/\.eq\("id",blockId\)\.single\(\)/);
+  assert.match(roomPath,/block\.data\.scope_id!==canonicalScopeId/);
+  assert.match(roomPath,/String\(block\.data\.status\|\|""\)\.toUpperCase\(\)!=="ACTIVE"/);
+  assert.match(roomPath,/body=\{\.\.\.body,scope_id:canonicalScopeId\}/);
+});
+test('Block and Room generic PATCH/DELETE are closed in favor of master commands',()=>{
+  assert.match(api,/if\(\(resource==="blocks"\|\|resource==="rooms"\)&&\(req\.method==="PATCH"\|\|req\.method==="DELETE"\)\)/);
+});
