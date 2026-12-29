@@ -23,7 +23,7 @@ function canonicalJson(value: unknown, seen: Set<object>): string {
   if (seen.has(value)) throw new Error("IDEMPOTENCY_RESPONSE_CYCLE");
   seen.add(value);
   try {
-    if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item, seen)).join(",")}]`;
+    if (Array.isArray(value)) return `[${Array.from(value, (item) => canonicalJson(item, seen)).join(",")}]`;
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw new Error("IDEMPOTENCY_RESPONSE_OBJECT_UNSUPPORTED");
     const record = value as Record<string, unknown>;
