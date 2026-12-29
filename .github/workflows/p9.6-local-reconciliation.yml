@@ -11,7 +11,10 @@ on:
       - "test/p9.6-*"
       - "test/qr-detainee-notes-postgres-integration.sql"
       - "src/application/database-adapter-contract.ts"
-      - "src/infrastructure/database/p9.6-database-adapter.ts"\n      - "src/infrastructure/supabase/**"\n      - "p9.6/read-adapter-postgrest-integration.sql"\n      - "test/p9.6-supabase-read-postgrest.integration.test.ts"
+      - "src/infrastructure/database/p9.6-database-adapter.ts"
+      - "src/infrastructure/supabase/**"
+      - "p9.6/read-adapter-postgrest-integration.sql"
+      - "test/p9.6-supabase-read-postgrest.integration.test.ts"
 
 permissions:
   contents: read
