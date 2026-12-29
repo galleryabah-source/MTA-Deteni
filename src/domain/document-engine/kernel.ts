@@ -142,18 +142,19 @@ export class DocumentEngineKernel {
     const key = actor.idempotencyKey;
     if (!key?.trim()) throw new DomainError("VALIDATION_FAILED", "A durable idempotency key is required for document commands.");
     const identity = documentIdempotencyIdentity(actor.actorId, key);
-    const requestHash = documentSha256({ actorId: actor.actorId, command });
+    const requestHash = documentSha256({ actorId: actor.actorId, role: actor.role, domain: actor.domain, scope: actor.scope, command });
     return this.ports.transaction(async (tx) => {
+      const current = await tx.getDocument(command.documentId);
+      if (!current) throw new DomainError("VALIDATION_FAILED", "Document does not exist.");
+      // Re-authorize even exact retries. An idempotency key is not an access token.
+      if (!(await this.ports.authorize(actor, current, command.type))) throw new DomainError("FORBIDDEN_SCOPE", "Actor is not authorized for this document command.");
       const replay = await tx.getIdempotency(identity);
       if (replay) {
         if (replay.actorId !== actor.actorId || replay.commandId !== command.commandId || replay.requestHash !== requestHash) {
-          throw new DomainError("CONFLICT", "Idempotency key was reused with a different document command.");
+          throw new DomainError("CONFLICT", "Idempotency key was reused with a different document command or authority context.");
         }
         return replay.response;
       }
-      const current = await tx.getDocument(command.documentId);
-      if (!current) throw new DomainError("VALIDATION_FAILED", "Document does not exist.");
-      if (!(await this.ports.authorize(actor, current, command.type))) throw new DomainError("FORBIDDEN_SCOPE", "Actor is not authorized for this document command.");
       if (command.type === "VALIDATE") await this.ports.validateForGeneration(actor, current, command.payload);
       if (command.type === "GENERATE") {
         const artifactSha256 = String(command.payload.artifactSha256 ?? "");
