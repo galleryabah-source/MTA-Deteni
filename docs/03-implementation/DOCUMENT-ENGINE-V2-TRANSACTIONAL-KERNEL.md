@@ -52,7 +52,7 @@ The kernel rejects:
 ## Artifact integrity
 
 - SHA-256 is used for canonical command payloads and generated artifact bytes.
-- The template registry must bind template ID, version, effective dates, owner, authority, and exact template asset SHA-256.
+- The template registry must bind template ID, version, effective dates, owner, authority, and exact template asset SHA-256. The application rendering kernel now verifies the supplied template bytes against that SHA-256, pins renderer name/version/container digest, renders twice to detect nondeterminism, enforces output size limits, and verifies the output checksum.
 - The source snapshot hash, template hash, renderer name/version, artifact hash, object ID, generation actor and timestamp are retained.
 - Storage reconciliation must be idempotent and detect missing objects, hash drift, orphaned objects and duplicate uploads.
 - A deterministic renderer must be pinned by container/image digest and font package versions.
@@ -98,7 +98,7 @@ No arbitrary latency threshold is declared before a representative staging basel
 ## Staged delivery
 
 - D5.8: production UI fail-closed boundary — implemented in PR #360.
-- D5.9: domain lifecycle kernel v2 and transaction contract — implemented in this branch; persistence adapter remains required.
+- D5.9: domain lifecycle kernel v2 and transaction contract — implemented in this branch; persistence adapter remains required.\n- D5.10: renderer certification port — implemented as an adapter contract with template hash, renderer image digest, repeat-render determinism and output checksum tests; a real pinned renderer and approved assets remain required.
 - D5.10: PostgreSQL transaction adapter + schema/constraints — requires isolated staging database and explicit migration review.
 - D5.11: pinned DOCX/PDF renderer + approved template assets — blocked on sanitized process-owner template assets and renderer selection.
 - D5.12: private storage adapter + reconciliation — requires staging bucket policy and integration evidence.
