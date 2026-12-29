@@ -1,9 +1,9 @@
 -- Q09: static object dependency graph (PostgreSQL 17; SELECT only)
 SELECT
-  dependent_ns.nspname AS dependent_schema,
+  COALESCE(dependent_ns.nspname, dependent_proc_ns.nspname) AS dependent_schema,
   dependent_class.relname AS dependent_relation,
   dependent_proc.proname AS dependent_routine,
-  referenced_ns.nspname AS referenced_schema,
+  COALESCE(referenced_ns.nspname, referenced_proc_ns.nspname) AS referenced_schema,
   referenced_class.relname AS referenced_relation,
   referenced_proc.proname AS referenced_routine,
   dependency.deptype AS dependency_type,
