@@ -18,7 +18,7 @@ env:
 
 jobs:
   application-journey:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Keep Playwright 1.55 Chromium on supported Ubuntu 24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -55,7 +55,7 @@ jobs:
           - device: desktop-hd
             width: 1920
             height: 1080
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -94,7 +94,7 @@ jobs:
 
   certify:
     needs: [application-journey, browser-journey]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout

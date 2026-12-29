@@ -12,6 +12,9 @@ on:
       - "test/qr-detainee-notes-postgres-integration.sql"
       - "src/application/database-adapter-contract.ts"
       - "src/infrastructure/database/p9.6-database-adapter.ts"
+      - "src/infrastructure/supabase/**"
+      - "p9.6/read-adapter-postgrest-integration.sql"
+      - "test/p9.6-supabase-read-postgrest.integration.test.ts"
 
 permissions:
   contents: read
@@ -47,7 +50,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "select current_database(), current_user, inet_server_addr(), inet_server_port();"
       - name: Install local Supabase compatibility objects
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role noinherit nologin; end if; end \$\$;"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='p9_6_authenticator') then create role p9_6_authenticator login password 'p9_6_authenticator_local_only' noinherit; end if; grant anon, authenticated to p9_6_authenticator; end \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f p9.6/00-local-supabase-compat.sql
       - name: Run P9.6 reconciliation engine regression tests
         run: node --test test/p9.6-reconciliation-engine.test.mjs
@@ -73,6 +76,57 @@ jobs:
       - name: Run controlled non-production scope provisioning rehearsal
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f p9.6/controlled-scope-provisioning.sql
+      - name: Prepare isolated PostgREST RLS integration fixture
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f p9.6/read-adapter-postgrest-integration.sql
+      - name: Start disposable PostgREST service
+        run: |
+          docker run -d --name p9-6-postgrest --network host \
+            -e PGRST_DB_URI="postgres://p9_6_authenticator:p9_6_authenticator_local_only@127.0.0.1:5432/mta_deteni_p96" \
+            -e PGRST_DB_SCHEMAS="public,p9_6_it" \
+            -e PGRST_DB_ANON_ROLE="anon" \
+            -e PGRST_JWT_SECRET="mta-deteni-local-only-postgrest-jwt-secret-2026" \
+            -e PGRST_SERVER_PORT="3000" \
+            postgrest/postgrest:v12.2.3
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
+              echo "POSTGREST_LOCAL_READY"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs p9-6-postgrest
+          exit 1
+      - name: Exercise scoped read adapter against PostgreSQL RLS via PostgREST
+        env:
+          P9_6_POSTGREST_URL: http://127.0.0.1:3000
+          P9_6_POSTGREST_JWT_SECRET: mta-deteni-local-only-postgrest-jwt-secret-2026
+        run: npx tsx --test test/p9.6-supabase-read-postgrest.integration.test.ts
+      - name: Record P9.6.6 adapter integration evidence
+        run: |
+          mkdir -p artifacts/p9.6
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const evidence = {
+            gate: "P9.6.6",
+            status: "PASS",
+            environment: "controlled-nonprod",
+            database: "disposable-postgresql-17",
+            api: "disposable-postgrest-v12.2.3",
+            syntheticOnly: true,
+            productionAccessAuthorized: false,
+            migrationAppliedToProduction: false,
+            assertions: [
+              "actor-bound profile and membership reads",
+              "cross-scope RLS isolation",
+              "active scope enforcement",
+              "bounded keyset pagination with equal timestamps"
+            ]
+          };
+          fs.writeFileSync("artifacts/p9.6/read-adapter-postgrest-integration.json", JSON.stringify(evidence, null, 2));
+          NODE
+      - name: Stop disposable PostgREST service
+        if: always()
+        run: docker rm -f p9-6-postgrest || true
       - name: Run read-only PostgreSQL introspection
         run: bash scripts/p9.6-run-introspection.sh
       - name: Build expected-vs-actual reconciliation matrix

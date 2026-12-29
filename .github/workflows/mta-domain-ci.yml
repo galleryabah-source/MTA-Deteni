@@ -31,6 +31,17 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Verify Edge Function module graph
+        run: deno cache --no-config supabase/functions/mta-api/index.ts
+
+      - name: Typecheck P9.6 Supabase read adapter
+        run: deno check --no-config src/infrastructure/supabase/mta-supabase-read-repositories.ts
+
       - name: Verify repository state
         run: |
           git status --short
@@ -83,6 +94,14 @@ jobs:
 
       - name: TypeScript domain tests
         run: npm run test:unit
+
+      - name: P9.6.9-A/B detainee pagination query tests
+        run: npx tsx --test test/p9.6-list-detainees-page.test.ts test/p9.6-parse-detainee-page-request.test.ts
+
+
+      - name: P9.6 scope denial and repository contract tests
+        run: npx tsx --test test/p9.6-read-repository-contract.test.ts test/p9.6-supabase-read-repositories.test.ts
+
 
       - name: POST-CERT-01 Headcount + Movement Consistency Runtime Verification
         run: npx tsx scripts/mta-post-cert-01-runtime-evidence.ts

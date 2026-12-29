@@ -24,10 +24,22 @@ export type P96DatabaseHealth = Readonly<{
   role: DatabaseRole;
 }>;
 
-const WRITE_PATTERN = /^(?:\s|\/\*[\s\S]*?\*\/|--[^\n]*(?:\n|$))*?(insert|update|delete|merge|truncate|alter|create|drop|grant|revoke|vacuum|refresh)\b/i;
+const READ_ONLY_ROLES = new Set<DatabaseRole>(["READ_ONLY", "REPORTING", "AI_PROCESSOR"]);
+const READ_ONLY_SIDE_EFFECT_PATTERN = /\b(?:into|nextval|setval|set_config|pg_advisory_[a-z_]+|pg_notify|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink_exec)\b|\bfor\s+(?:update|share|no\s+key\s+update|key\s+share)\b/i;
 
 function assertRoleQueryAllowed(role: DatabaseRole, query: DatabaseQuery): void {
-  if ((role === "READ_ONLY" || role === "REPORTING" || role === "AI_PROCESSOR") && WRITE_PATTERN.test(query.text)) {
+  if (!READ_ONLY_ROLES.has(role)) return;
+
+  // Conservative application-layer guard only; PostgreSQL grants remain the
+  // security boundary. Read-only roles accept one plain SELECT statement:
+  // no CTEs, comments, statement chaining, locking, SELECT INTO, or known
+  // side-effect functions.
+  const sql = query.text.trim();
+  if (
+    !/^select\b/i.test(sql) ||
+    /[;]|--|\/\*/.test(sql) ||
+    READ_ONLY_SIDE_EFFECT_PATTERN.test(sql)
+  ) {
     throw new Error("DATABASE_ROLE_WRITE_BLOCKED");
   }
 }
@@ -61,14 +73,41 @@ export function createP96DatabaseAdapter(options: P96DatabaseAdapterOptions) {
     assertReady();
     if (!transactionId.trim()) throw new Error("TRANSACTION_ID_REQUIRED");
     const tx = await withTimeout(options.driver.begin(transactionId), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_BEGIN_TIMEOUT");
+    type TransactionLifecycle = "OPEN" | "COMMITTED" | "ROLLED_BACK" | "IN_DOUBT";
+    let lifecycle: TransactionLifecycle = "OPEN";
+    const assertTransactionOpen = () => {
+      if (lifecycle !== "OPEN") throw new Error("DATABASE_TRANSACTION_NOT_OPEN");
+      assertReady();
+    };
     return {
       transactionId,
       execute: async <Row extends object = Record<string, unknown>>(query: DatabaseQuery) => {
+        assertTransactionOpen();
         assertRoleQueryAllowed(options.config.role, query);
         return withTimeout(tx.execute<Row>(query), options.config.statementTimeoutMs, "DATABASE_QUERY_TIMEOUT");
       },
-      commit: async () => withTimeout(tx.commit(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_COMMIT_TIMEOUT"),
-      rollback: async () => withTimeout(tx.rollback(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_ROLLBACK_TIMEOUT"),
+      commit: async () => {
+        assertTransactionOpen();
+        try {
+          await withTimeout(tx.commit(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_COMMIT_TIMEOUT");
+          lifecycle = "COMMITTED";
+        } catch {
+          // A client-side timeout/error cannot prove that PostgreSQL did not
+          // commit. Never retry or continue this transaction automatically.
+          lifecycle = "IN_DOUBT";
+          throw new Error("DATABASE_TRANSACTION_COMMIT_OUTCOME_UNKNOWN");
+        }
+      },
+      rollback: async () => {
+        assertTransactionOpen();
+        try {
+          await withTimeout(tx.rollback(), options.config.statementTimeoutMs, "DATABASE_TRANSACTION_ROLLBACK_TIMEOUT");
+          lifecycle = "ROLLED_BACK";
+        } catch {
+          lifecycle = "IN_DOUBT";
+          throw new Error("DATABASE_TRANSACTION_ROLLBACK_OUTCOME_UNKNOWN");
+        }
+      },
     };
   };
 
