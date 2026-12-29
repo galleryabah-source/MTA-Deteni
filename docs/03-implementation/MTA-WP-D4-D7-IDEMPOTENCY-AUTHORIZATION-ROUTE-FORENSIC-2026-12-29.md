@@ -83,3 +83,44 @@ Admin user provisioning/reset/update, profile update/password change, admin-conf
 - No live database introspection, deployed-function comparison, RLS execution, or production request replay was performed.
 - The nine PR #343 GitHub Actions workflows later completed successfully on this head; that CI result validates configured workflow checks only and does not close the source findings or establish production readiness.
 - Production readiness remains NO-GO; migration freeze and production write gate remain unchanged.
+
+
+## Addendum — targeted SQL review of restore and detainee-note RPCs
+
+A targeted follow-up inspected the exact SQL artifacts called by the Edge API.
+
+### Confirmed restore findings
+
+**D7-003 — Restore RPC itself writes the canonical audit event and the Edge API writes a second event (CRITICAL).**
+- `supabase/operations/mta_backup_restore_transaction_v1.sql` inserts a `BACKUP_RESTORE` success event inside the restore transaction.
+- `supabase/functions/mta-api/index.ts` then performs a second `mta_audit_events.insert(BACKUP_RESTORE)` after the RPC returns successfully.
+- This is a confirmed duplicate-audit source path in the inspected branch, not merely an ambiguity. The Edge API duplicate insert must be removed in a source patch only after the branch includes the exact RPC contract; SQL should remain the single canonical owner.
+
+**D6-003 — Restore replay occurs before actor authorization; no actor/profile/scope check appears in the inspected function (CRITICAL).**
+- The restore function takes `p_actor_user_id`, but the inspected body checks backup ID/hash/payload, acquires an advisory lock, and looks up a prior successful restore audit row.
+- If a prior row exists, it returns `replayed=true` before validating that `p_actor_user_id` is an active OWNER or that the caller has current restore authority.
+- The Edge API checks `role === OWNER` before invoking the RPC, but the SQL function is a service-role boundary and does not independently establish the actor. Authorization must be enforced inside the durable boundary before replay return.
+
+**MUT-006 remains open — restore deletes the audit ledger.**
+- The restore function executes `delete from public.mta_audit_events` before inserting the backup's audit payload and the new restore event.
+- This conflicts with the immutable audit-ledger design and may be rejected by immutable update/delete triggers. It also makes restore semantics unsafe for preserving post-backup audit history.
+- Do not apply this operation. Recovery design must preserve the existing immutable ledger and append a restore event; historical audit restoration must use a governed reconciliation/verification strategy, not delete-and-replace.
+
+### Detainee-note RPC positive control
+
+The inspected `20261013090000_mta_detainee_activity_health_records_v1.sql` performs the key security sequence in the correct order:
+1. Locks and validates the active profile.
+2. Validates allowed role.
+3. Locks and validates the detainee.
+4. Validates active profile membership for the detainee scope (including OWNER/ADMIN in the inspected function).
+5. Only then checks the idempotency key and returns a replay response.
+
+The Edge API's note payload hash also includes `actor:user.id`. This is a positive source-level control for the note RPC and should be preserved. It does not prove deployed runtime state.
+
+### Corrected route status
+
+- `detainee-notes`: SQL source checks active actor, role, detainee, and active membership before replay. Keep as a reference pattern.
+- `backup-restore`: confirmed duplicate audit write, replay-before-actor-validation, and audit-ledger deletion conflict.
+- `movements` and generic mutation: replay-before-actor/scope authorization remains confirmed as described above.
+
+No migration, database operation, or production action was executed.
