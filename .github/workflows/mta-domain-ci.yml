@@ -95,11 +95,13 @@ jobs:
       - name: TypeScript domain tests
         run: npm run test:unit
 
-      - name: P9.6.9-A paginated detainee query boundary tests
-        run: npx tsx --test test/p9.6-list-detainees-page.test.ts
+      - name: P9.6.9-A/B detainee pagination query tests
+        run: npx tsx --test test/p9.6-list-detainees-page.test.ts test/p9.6-parse-detainee-page-request.test.ts
 
-      - name: P9.6 typed scoped Supabase read repository tests
+
+      - name: P9.6 scope denial and repository contract tests
         run: npx tsx --test test/p9.6-read-repository-contract.test.ts test/p9.6-supabase-read-repositories.test.ts
+
 
       - name: POST-CERT-01 Headcount + Movement Consistency Runtime Verification
         run: npx tsx scripts/mta-post-cert-01-runtime-evidence.ts
