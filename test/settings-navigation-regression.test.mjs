@@ -83,7 +83,9 @@ test("production settings authorization uses verified server profile role, not l
   const end=admin.indexOf("window.p9openSettings",start);
   const body=admin.slice(start,end);
   assert.match(body,/mtaProductionStateAdapter\?\.isProduction\?\.\(\)===true/);
+  assert.match(body,/effectiveRole='';\s*try\{/);
   assert.match(body,/mtaProductionApi\?\.get\?\.\('me'\)/);
+  assert.match(body,/identity\?\.profile\?\.role\|\|identity\?\.role\|\|''/);
   assert.match(body,/effectiveRole=String\(identity\?\.profile\?\.role\|\|identity\?\.role\|\|''\)\.toUpperCase\(\)/);
   assert.match(body,/if\(!\['OWNER','ADMIN'\]\.includes\(effectiveRole\)\)/);
 });
