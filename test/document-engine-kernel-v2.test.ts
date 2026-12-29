@@ -6,7 +6,7 @@ import type { ActorContext } from "../src/domain/shared/contracts.js";
 const actor: ActorContext = { actorId:"actor-a",role:"EDITOR",domain:"KAMTIB",scope:{officeId:"office-a"},correlationId:"corr-a",idempotencyKey:"idem-001" };
 const initial: DocumentKernelRecord = { id:"doc-1",documentType:"DAILY_GUARD_REPORT",aggregateId:"report-1",scope:{officeId:"office-a"},state:"DRAFT",revision:0,templateId:"DGRT",templateVersion:"1.0",templateSha256:"a".repeat(64),sourceSnapshotHash:"b".repeat(64),artifactSha256:null,artifactObjectId:null,generatedBy:null,approvedBy:null,finalizedAt:null,updatedAt:"2026-12-30T00:00:00.000Z" };
 
-function fixture(seed: DocumentKernelRecord = initial) {
+function fixture(seed: DocumentKernelRecord = initial, verifyPrivateArtifact = true) {
   let document: DocumentKernelRecord | null = seed;
   const idempotency = new Map<string,DocumentIdempotencyRecord>();
   const audits: DocumentKernelEvent[] = [], outbox: DocumentKernelEvent[] = [];
@@ -20,7 +20,7 @@ function fixture(seed: DocumentKernelRecord = initial) {
     enqueueOutbox: async event => { outbox.push(event); },
     nextId: () => `event-${++serial}`,
   };
-  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z", validateForGeneration: async () => {}, verifyPrivateArtifact: async () => true });
+  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z", validateForGeneration: async () => {}, verifyPrivateArtifact: async () => verifyPrivateArtifact });
   return { kernel, get document(){return document;}, audits, outbox, get transactionCount(){return transactionCount;} };
 }
 const command = (type:"VALIDATE"|"GENERATE"|"SUBMIT_REVIEW"|"APPROVE"|"FINALIZE",expectedRevision:number,payload:Readonly<Record<string,unknown>>={}) => ({commandId:`cmd-${type}`,documentId:"doc-1",type,expectedRevision,payload});
@@ -64,16 +64,11 @@ test("document kernel enforces segregation of duties and artifact integrity inpu
 
 
 test("document kernel blocks generation when private storage verification fails",async()=>{
- const f=fixture();
- const kernel = new DocumentEngineKernel({ transaction: async work => work({
-   getDocument: async id => f.document?.id===id?f.document:null,
-   saveDocument: async value => { (f as any)._document=value; },
-   getIdempotency: async () => null, saveIdempotency: async () => {},
-   appendAudit: async () => {}, enqueueOutbox: async () => {}, nextId: () => "event-1",
- }), authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z",
- validateForGeneration: async () => {}, verifyPrivateArtifact: async () => false });
- await kernel.execute(actor,command("VALIDATE",0));
- await assert.rejects(()=>kernel.execute({...actor,idempotencyKey:"verify-fail"},command("GENERATE",1,{artifactSha256:"c".repeat(64),artifactObjectId:"missing"})),{code:"INTEGRITY_FAILURE"});
+ const f=fixture(initial,false);
+ await f.kernel.execute(actor,command("VALIDATE",0));
+ await assert.rejects(()=>f.kernel.execute({...actor,idempotencyKey:"verify-fail"},command("GENERATE",1,{artifactSha256:"c".repeat(64),artifactObjectId:"missing"})),{code:"INTEGRITY_FAILURE"});
+ assert.equal(f.document?.state,"READY_FOR_GENERATION");
+ assert.equal(f.audits.length,1);
 });
 
 test("document SHA-256 is stable and canonical across object key order",()=>{
