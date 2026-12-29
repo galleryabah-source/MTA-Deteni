@@ -49,8 +49,11 @@ begin
 
   select * into v_detainee from public.mta_detainees where id=p_detainee_id for update;
   if not found then raise exception 'DNOTE_DETAINEE_NOT_FOUND'; end if;
-  if v_profile.role not in ('OWNER','ADMIN') and not exists (
-    select 1 from public.mta_profile_scopes ps where ps.profile_id=p_actor_user_id and ps.scope_id=v_detainee.scope_id and ps.active=true
+  if not exists (
+    select 1 from public.mta_profile_scopes ps
+    where ps.profile_id=p_actor_user_id
+      and ps.scope_id=v_detainee.scope_id
+      and ps.active=true
   ) then raise exception 'DNOTE_SCOPE_DENIED'; end if;
   v_scope_id := v_detainee.scope_id;
 
@@ -111,10 +114,6 @@ begin
 end;
 $$;
 
-revoke all on function public.mta_create_detainee_note_transaction(text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,text) from public, anon, authenticated;
-grant execute on function public.mta_create_detainee_note_transaction(text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,text) to service_role;
-
-commit;
 revoke all on function public.mta_create_detainee_note_transaction(text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,text) from public, anon, authenticated;
 grant execute on function public.mta_create_detainee_note_transaction(text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,text) to service_role;
 
