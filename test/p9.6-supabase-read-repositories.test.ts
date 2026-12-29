@@ -74,6 +74,13 @@ test("P9.6 Supabase read adapter returns only an active session profile", async 
   assert.deepEqual(memberships, [{ scopeId: SCOPE, active: true }]);
 });
 
+test("P9.6 inactive profile cannot enumerate memberships", async () => {
+  const { client, repositories } = fixture();
+  client.rows.mta_profiles[0]!.active = false;
+  assert.deepEqual(await repositories.identity.listActiveMemberships(), []);
+  assert.equal(client.queries.some((q) => q.table === "mta_profile_scopes"), false);
+});
+
 test("P9.6 scoped detainee read verifies active membership and includes scope predicate", async () => {
   const { client, repositories } = fixture();
   const result = await repositories.detainees.getById(
