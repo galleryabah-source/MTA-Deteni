@@ -12,6 +12,10 @@ test("health records allow OWNER, ADMIN, EDITOR, and HEALTHCARE while scope rema
   assert.match(api, /mta_profile_scopes/);
   assert.match(api, /RBAC_HEALTH_RECORD_ACCESS_DENIED/);
   assert.match(api, /DETAINEE_SCOPE_DENIED/);
+  assert.doesNotMatch(api, /if\(!new Set\(\["OWNER","ADMIN"\]\)\.has\(role\)\)\s*\{\s*const membership/);
+  assert.match(api, /\.eq\("scope_id",target\.data\.scope_id\).*?\.eq\("active",true\)/s);
+  assert.match(migration, /if not exists \(\s*select 1 from public\.mta_profile_scopes ps where ps\.profile_id=p_actor_user_id and ps\.scope_id=v_detainee\.scope_id and ps\.active=true\s*\) then raise exception 'DNOTE_SCOPE_DENIED'/);
+  assert.doesNotMatch(migration, /v_profile\.role not in \('OWNER','ADMIN'\) and not exists/);
 });
 
 test("note persistence remains fail-closed until the server release gate is enabled", async () => {
