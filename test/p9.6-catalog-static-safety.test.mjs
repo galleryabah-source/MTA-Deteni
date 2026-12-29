@@ -3,23 +3,52 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const directory = new URL('../p9.6/catalog/', import.meta.url);
-const root = directory.pathname;
+const root = new URL('../p9.6/catalog/', import.meta.url).pathname;
 const files = readdirSync(root).filter((name) => /^q\d{2}-.*\.sql$/.test(name)).sort();
 
 function stripCommentsAndQuotedText(sql) {
-  return sql
-    .replace(/--[^\r\n]*/g, ' ')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/'(?:''|[^'])*'/g, "''")
-    .replace(/"(?:\"|[^"])*"/g, '""');
+  // Deliberately reject dollar quoting rather than attempting to parse procedural bodies.
+  assert.doesNotMatch(sql, /\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$/, 'dollar-quoted bodies are outside the catalog query subset');
+  let out = '';
+  let i = 0;
+  let blockDepth = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (blockDepth > 0) {
+      if (ch === '/' && next === '*') { blockDepth++; i += 2; continue; }
+      if (ch === '*' && next === '/') { blockDepth--; i += 2; continue; }
+      i++; continue;
+    }
+    if (ch === '-' && next === '-') {
+      while (i < sql.length && sql[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    }
+    if (ch === '/' && next === '*') { blockDepth = 1; i += 2; continue; }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      out += ' ';
+      i++;
+      let closed = false;
+      while (i < sql.length) {
+        if (sql[i] === quote && sql[i + 1] === quote) { i += 2; continue; }
+        if (sql[i] === quote) { i++; closed = true; break; }
+        i++;
+      }
+      assert.equal(closed, true, 'unterminated quoted text');
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  assert.equal(blockDepth, 0, 'unterminated block comment');
+  return out;
 }
 
 test('P9.6 catalog query suite exists and is non-empty', () => {
-  assert.ok(files.length >= 4, 'expected at least Q01–Q04');
-  for (const file of files) {
-    assert.ok(readFileSync(join(root, file), 'utf8').trim().length > 0, file);
-  }
+  assert.ok(files.length >= 8, 'expected Q01–Q08');
+  for (const file of files) assert.ok(readFileSync(join(root, file), 'utf8').trim().length > 0, file);
 });
 
 for (const file of files) {
@@ -29,7 +58,7 @@ for (const file of files) {
     const scan = stripCommentsAndQuotedText(source);
     const tokens = scan.match(/[A-Za-z_][A-Za-z_0-9$]*/g) ?? [];
     assert.ok(tokens.length > 0, 'query must contain SQL tokens');
-    assert.ok(['SELECT', 'WITH'].includes(tokens[0].toUpperCase()), 'query must start with SELECT or WITH');
+    assert.equal(tokens[0].toUpperCase(), 'SELECT', 'catalog query must start with SELECT');
 
     const forbidden = new Set([
       'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'UPSERT', 'TRUNCATE',
@@ -42,8 +71,16 @@ for (const file of files) {
     assert.deepEqual(found, [], `forbidden SQL keywords: ${found.join(', ')}`);
 
     const semicolons = (scan.match(/;/g) ?? []).length;
-    assert.ok(semicolons <= 1, 'one statement only');
-    assert.ok(!scan.includes('\\\\'), 'backslash commands are prohibited');
-    assert.match(scan.trim(), /;?\s*$/, 'query must terminate cleanly');
+    assert.equal(semicolons, 1, 'exactly one statement terminator is required');
+    assert.match(scan.trim(), /;$/, 'statement must end with semicolon');
+    assert.doesNotMatch(scan, /\\\\/, 'backslash commands are prohibited');
   });
 }
+
+test('static guard rejects common lexical bypass shapes', () => {
+  assert.throws(() => stripCommentsAndQuotedText("SELECT 1; /* unterminated"), /unterminated block comment/);
+  assert.throws(() => stripCommentsAndQuotedText("SELECT $$; DROP TABLE x;$$;"), /dollar-quoted bodies/);
+  assert.throws(() => stripCommentsAndQuotedText("SELECT 'unterminated;"), /unterminated quoted text/);
+  const hidden = stripCommentsAndQuotedText("SELECT 1 /* outer /* nested */ */; -- DROP TABLE x");
+  assert.match(hidden, /^SELECT\s+1\s+\s*;\s*$/);
+});
