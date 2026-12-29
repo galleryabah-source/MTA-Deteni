@@ -101,6 +101,29 @@ jobs:
           P9_6_POSTGREST_URL: http://127.0.0.1:3000
           P9_6_POSTGREST_JWT_SECRET: mta-deteni-local-only-postgrest-jwt-secret-2026
         run: npx tsx --test test/p9.6-supabase-read-postgrest.integration.test.ts
+      - name: Record P9.6.6 adapter integration evidence
+        run: |
+          mkdir -p artifacts/p9.6
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const evidence = {
+            gate: "P9.6.6",
+            status: "PASS",
+            environment: "controlled-nonprod",
+            database: "disposable-postgresql-17",
+            api: "disposable-postgrest-v12.2.3",
+            syntheticOnly: true,
+            productionAccessAuthorized: false,
+            migrationAppliedToProduction: false,
+            assertions: [
+              "actor-bound profile and membership reads",
+              "cross-scope RLS isolation",
+              "active scope enforcement",
+              "bounded keyset pagination with equal timestamps"
+            ]
+          };
+          fs.writeFileSync("artifacts/p9.6/read-adapter-postgrest-integration.json", JSON.stringify(evidence, null, 2));
+          NODE
       - name: Stop disposable PostgREST service
         if: always()
         run: docker rm -f p9-6-postgrest || true
