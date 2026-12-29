@@ -26,7 +26,7 @@ test("private storage rejects invalid classification, identity, and size",()=>{
 });
 
 test("private storage rejects traversal, absolute, and malformed keys",()=>{
-  for (const storageKey of ["../secret.pdf","private/../secret.pdf","private/%2e%2e/secret.pdf","private/%252e%252e/secret.pdf","/private/object.pdf","private\\\\object.pdf","private//object.pdf"]) {
+  for (const storageKey of ["../secret.pdf","private/../secret.pdf","private/%2e%2e/secret.pdf","private/%252e%252e/secret.pdf","/private/object.pdf","private\\object.pdf","private//object.pdf"]) {
     assert.throws(()=>createPrivateStorageObject({...base,storageKey}),/PRIVATE_STORAGE_KEY_/);
   }
 });

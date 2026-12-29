@@ -26,7 +26,7 @@ function assertSafeStorageKey(storageKey: string): void {
   if (!storageKey || storageKey.length > 1024) {
     throw new Error("PRIVATE_STORAGE_KEY_INVALID");
   }
-  if (storageKey.startsWith("/") || storageKey.includes("\\\\") || /[\u0000-\u001f\u007f]/.test(storageKey)) {
+  if (storageKey.startsWith("/") || storageKey.includes("\\") || /[\u0000-\u001f\u007f]/.test(storageKey)) {
     throw new Error("PRIVATE_STORAGE_KEY_INVALID");
   }
 
@@ -42,7 +42,7 @@ function assertSafeStorageKey(storageKey: string): void {
     throw new Error("PRIVATE_STORAGE_KEY_INVALID");
   }
 
-  if (decoded.startsWith("/") || decoded.includes("\\\\") || /[\u0000-\u001f\u007f]/.test(decoded)) {
+  if (decoded.startsWith("/") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded)) {
     throw new Error("PRIVATE_STORAGE_KEY_INVALID");
   }
   const segments = decoded.split("/");
