@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-matrix:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04 # Keep Playwright 1.55 Chromium on supported Ubuntu 24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
