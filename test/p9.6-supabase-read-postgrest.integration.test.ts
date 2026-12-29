@@ -9,7 +9,7 @@ import {
 const BASE_URL = process.env.P9_6_POSTGREST_URL ?? "http://127.0.0.1:3000";
 const JWT_SECRET = process.env.P9_6_POSTGREST_JWT_SECRET ?? "";
 const ACTOR_A = "11111111-1111-4111-8111-111111111111";
-const ACTOR_B = "44444444-4444-4444-8444-444444444444";
+const ACTOR_B = "44444444-4444-4444-8444-444444444444";\nconst ACTOR_INACTIVE = "99999999-9999-4999-8999-999999999999";
 const SCOPE_A = "22222222-2222-4222-8222-222222222222";
 const SCOPE_B = "55555555-5555-4555-8555-555555555555";
 const SCOPE_INACTIVE = "77777777-7777-4777-8777-777777777777";
@@ -116,6 +116,15 @@ test("P9.6.6 actor A reads only its own active profile and membership", async ()
   assert.equal((profile as { id: string } | null)?.id, ACTOR_A);
   const memberships = await repo.identity.listActiveMemberships();
   assert.deepEqual(memberships.map((x) => x.scopeId).sort(), [SCOPE_A, SCOPE_INACTIVE].sort());
+});
+
+test("P9.6.6 inactive actor cannot read profile or enumerate memberships", async () => {
+  const inactive = repositories(ACTOR_INACTIVE);
+  assert.equal(await inactive.identity.getCurrentProfile(), null);
+  assert.deepEqual(await inactive.identity.listActiveMemberships(), []);
+  const direct = new PostgrestReadClient(ACTOR_INACTIVE);
+  const memberships = await direct.from("mta_profile_scopes").select("scope_id");
+  assert.deepEqual(memberships.data, [], "database RLS must suppress memberships for an inactive profile");
 });
 
 test("P9.6.6 RLS and repository scope checks prevent actor A from reading actor B detainees", async () => {
