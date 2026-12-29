@@ -337,3 +337,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Commit `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` wires this check into `p9.6-local-reconciliation.yml` after disposable PostgreSQL migration replay.
 - This upgrades the ACL evidence from source-regex-only to an executable disposable-PostgreSQL privilege assertion. It has not yet been executed on the latest head; exact-head CI is pending.
 - No production database was accessed, no production migration was applied, and no deployment was performed.
+
+
+### PR #349 exact-head evidence refresh (2026-12-29)
+- Head `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` P9.6 Local PostgreSQL Reconciliation completed PASS. Its job log explicitly contains `P11_MOVEMENT_RPC_ACL_INTEGRATION_PASS`, proving effective EXECUTE privilege checks ran in disposable PostgreSQL.
+- Device Regression, Feature Verification, Static Integration Gate, P1 Runtime Observation, P9.13 Kernel Certification, and NID Concurrency Certification completed PASS at latest refresh.
+- Domain CI and End-to-End Journey were still in progress; Production Readiness Gate was still running. Do not call the whole PR certified until all exact-head workflows complete.
+- Clarification: migration was replayed only in ephemeral CI PostgreSQL; it has not been applied to production or a persistent environment.
