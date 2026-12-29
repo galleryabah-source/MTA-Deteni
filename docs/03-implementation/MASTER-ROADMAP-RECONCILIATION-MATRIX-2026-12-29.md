@@ -263,3 +263,16 @@ A follow-up inspection of current PR metadata, changed-file inventories, compare
 3. Review #347/#348 together at the Edge API authorization boundary; preserve one canonical policy and avoid duplicate/contradictory checks.
 4. Review #349 replay semantics and disposable PostgreSQL coverage.
 5. Only after review, decide whether to split #345 or leave it as a separately gated documentation/source-audit bundle.
+
+
+### PR #345 description-versus-diff consistency finding
+
+Patch-level spot checks confirm a material mismatch between PR #345's safety description and its actual changed-file inventory:
+- `web/admin-settings-v9.js` changes executable browser code: the settings function becomes async and production role gating calls the authenticated server-side `/me` identity endpoint instead of trusting local `adminSettings.role`.
+- `test/p9.6-catalog-static-safety.test.mjs` adds an executable Node test suite.
+- `p9.6/catalog/q01-target-session.sql` and Q02–Q13 are SQL catalog queries designed as SELECT-only inspection queries; they are not migrations, but they are executable SQL artifacts.
+- The PR body states no application code, executable test, SQL migration, or runtime behavior changed. That statement is inaccurate for application code and executable tests, while the SQL files appear to be read-only catalog inspection rather than schema migrations.
+- The inspected static SQL test explicitly documents an E-string escaped-quote limitation and states parser validation remains required; this guard must not be represented as a PostgreSQL parser or a complete SQL safety proof.
+- The admin settings change is a client-side gate improvement, not a replacement for server-side authorization. Server enforcement and scope membership must remain authoritative.
+
+Disposition: keep PR #345 Draft/open; update its description to accurately disclose executable source/test changes, and complete review of the 132-file diff before any merge. No PR metadata was changed in this continuation.
