@@ -25,6 +25,8 @@ test("transaction idempotency boundary preserves deterministic execute/replay/co
   assert.equal(resolveTransactionIdempotency(context(), undefined, "hash-1").decision, "EXECUTE");
   assert.equal(resolveTransactionIdempotency(context(), completed, "hash-1").decision, "REPLAY");
   assert.equal(resolveTransactionIdempotency(context(), completed, "hash-2").decision, "CONFLICT");
+  assert.equal(resolveTransactionIdempotency(context(), { ...completed, status: "IN_PROGRESS" }, "hash-1").decision, "IN_PROGRESS");
+  assert.equal(resolveTransactionIdempotency(context(), { ...completed, status: "FAILED" }, "hash-1").decision, "FAILED");
 });
 
 test("transaction idempotency boundary rejects missing identities", () => {
