@@ -1,7 +1,7 @@
 -- P9.5 database-backed audit-chain integration test.
 -- Run only after all repository migrations have been replayed into disposable PostgreSQL.
--- Synthetic events are intentionally retained in this ephemeral database so sequence
--- values remain contiguous for any subsequent verifier invocation in the same job.
+-- Synthetic events are intentionally retained in this ephemeral database. The test
+-- burns sequence values to prove valid PostgreSQL sequence gaps do not break the chain.
 do $p95$
 declare
   v_first_id uuid;
