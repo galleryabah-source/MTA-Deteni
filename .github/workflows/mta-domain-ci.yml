@@ -31,6 +31,14 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Verify Edge Function module graph and typecheck
+        run: deno check --no-config supabase/functions/mta-api/index.ts
+
       - name: Verify repository state
         run: |
           git status --short
