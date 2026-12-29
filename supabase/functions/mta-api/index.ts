@@ -90,8 +90,14 @@ const authorizeGenericMutation=async({admin,userId,role,resource,method,id,body}
 
   let requestedScopeId=null;
   if(resource==="detainees"){
-    requestedScopeId=body?.scope_id??current?.scope_id??null;
+    const currentScopeId=current?.scope_id??null;
+    requestedScopeId=body?.scope_id??currentScopeId;
     if(!requestedScopeId) return denyAuthorization("SCOPE_REQUIRED");
+    // Generic mutation must never rebind an existing detainee across scopes.
+    // Cross-scope transfer requires a separately authorized domain workflow.
+    if(method!=="POST" && currentScopeId && requestedScopeId!==currentScopeId){
+      return denyAuthorization("RESOURCE_SCOPE_REBIND_DENIED");
+    }
   }else{
     const requestedDetaineeId=body?.detainee_id??body?.detaineeId??current?.detainee_id??null;
     if(!requestedDetaineeId) return denyAuthorization("SCOPE_REQUIRED");
