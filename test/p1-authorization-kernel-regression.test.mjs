@@ -190,7 +190,7 @@ test('Block and Room generic PATCH/DELETE are closed in favor of master commands
 // Behavioral contract for deterministic scope resolution on master-data creation.
 const scopeResolverSource=extractFunction(api,'resolveActiveWriteScope','\nconst normalizeIdentityText=');
 const resolveScope=vm.runInNewContext(scopeResolverSource+'\nresolveActiveWriteScope',{});
-const makeScopeAdmin=rows=>({from(){const filters=[];let max=Infinity;const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},limit(n){max=n;return q;},then(resolve,reject){return Promise.resolve({data:rows.filter(r=>filters.every(([k,v])=>r[k]===v)).slice(0,max),error:null}).then(resolve,reject);}};return q;}});
+const makeScopeAdmin=rows=>({from(){const filters=[];let max=Infinity;const found=()=>rows.filter(r=>filters.every(([k,v])=>r[k]===v));const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},limit(n){max=n;return q;},maybeSingle(){return Promise.resolve({data:found()[0]||null,error:null});},then(resolve,reject){return Promise.resolve({data:found().slice(0,max),error:null}).then(resolve,reject);}};return q;}});
 test('scope resolver infers only a single active membership',async()=>{
   const result=await resolveScope({admin:makeScopeAdmin([{profile_id:actor,scope_id:scopeA,active:true}]),userId:actor});
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:true,scopeId:scopeA});
@@ -216,4 +216,10 @@ test('master-data create route no longer chooses an arbitrary first membership',
   assert.ok(start>=0&&end>start);
   assert.match(createPath,/resolveActiveWriteScope\(\{admin,userId:user\.id,requestedScopeId:body\?\.scope_id\?\?null\}\)/);
   assert.doesNotMatch(createPath,/limit\(1\)\.maybeSingle\(\)/);
+});
+
+test('scope resolver verifies an explicitly selected membership beyond the ambiguity sample',async()=>{
+  const rows=[scopeA,scopeB,'scope-c'].map(scope_id=>({profile_id:actor,scope_id,active:true}));
+  const result=await resolveScope({admin:makeScopeAdmin(rows),userId:actor,requestedScopeId:'scope-c'});
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:true,scopeId:'scope-c'});
 });
