@@ -4,7 +4,7 @@ Date: 2026-12-29
 Baseline: `0f8b79855955b40d4ef1e78b6cdf290c289fcf5f`  
 Working branch: `fix/wp-d-idempotency-inprogress-failclosed-2026-12-29`  
 Related PR: #343 (draft; no merge authorization)  
-Status: DESIGN RECORDED / PURE IDENTITY HELPER ADDED / NOT WIRED TO MUTATION PATH / CI PENDING / PRODUCTION NO-GO
+Status: DESIGN RECORDED / PURE IDENTITY + RESPONSE SNAPSHOT CONTRACTS ADDED / NOT WIRED TO RUNTIME / CI PENDING / PRODUCTION NO-GO
 
 ## 1. Purpose and boundary
 
@@ -22,6 +22,28 @@ Define one canonical identity and replay contract for critical mutations across 
 - `docs/03-implementation/MTA-WP-D-TRANSACTION-IDEMPOTENCY-AUDIT-REMEDIATION-2026-12-29.md`: prior WP-D.2 forensic findings.
 
 These are repository-source observations. No live database catalog, deployed function, or runtime request was queried in this work.
+
+
+## 2A. WP-D.3B — application runtime boundary classification
+
+Repository searches on the canonical baseline found:
+- `MtaApplicationServices` referenced by `src/application/lifecycle-orchestration.ts` and `src/application/application-orchestration.ts`.
+- The orchestration functions are exercised by synthetic/unit test files; no production Edge Function import or runtime bootstrap binding to `MtaApplicationServices` was found in the inspected source.
+- `supabase/functions/mta-api/index.ts` calls Supabase RPCs directly for the actual API mutation paths.
+- `createDatabaseAdapterContract` deliberately throws `DATABASE_ADAPTER_RUNTIME_NOT_BOUND`; its own test describes the adapter as non-executable until runtime binding is authorized.
+- Implementations of `MutationIntegrationStores` found in the source/test search are test/synthetic harnesses; no concrete PostgreSQL-backed implementation was identified.
+
+**Classification:** treat `MtaApplicationServices` and `executeCriticalMutation` as an application orchestration contract / synthetic integration seam, not as a proven deployed mutation runtime. Do not wire this seam into production or label it production-ready until a concrete durable adapter, transaction-bound stores, runtime composition root, and controlled PostgreSQL evidence exist. This classification does not weaken or replace the direct Supabase RPC mutation boundary.
+
+## 2B. WP-D.3C — response snapshot contract added
+
+Added:
+- `src/application/idempotency-response-snapshot.ts`
+- `test/idempotency-response-snapshot.test.ts`
+
+The pure contract defines a versioned snapshot containing status code, content type, canonical JSON body, committed timestamp, and SHA-256 response fingerprint. Replay validates the fingerprint and returns the stored status/content type/body without re-running the domain operation.
+
+**Boundary:** this helper is not yet persisted by `IdempotencyRecord`, `MutationIntegrationStores`, or the direct Supabase RPC path. It establishes the typed response contract and tests only; no runtime replay behavior is claimed until persistence and retrieval are integrated and verified.
 
 ## 3. Canonical identity contract
 
@@ -111,8 +133,8 @@ Do not persist a terminal FAILED state for a transaction that has fully rolled b
 ## 8. Required remediation sequence
 
 1. **WP-D.3A — Identity envelope:** source helper and unit tests have been added on this branch (`src/application/canonical-idempotency-identity.ts`, `test/canonical-idempotency-identity.test.ts`). The helper binds principal, scope, command, aggregate, key and canonical request hash. CI/typecheck has not yet been observed on this new head, and the helper is not yet wired into mutation routes or durable stores.
-2. **WP-D.3B — Runtime boundary classification:** explicitly mark `MtaApplicationServices` as either a supported runtime path with mandatory transaction-bound durable stores, or a contract/test harness not used by production routes.
-3. **WP-D.3C — Replay contract:** define typed response snapshots and deterministic replay tests.
+2. **WP-D.3B — Runtime boundary classification:** source review classifies `MtaApplicationServices` as an orchestration contract / synthetic integration seam, not a proven production runtime. Keep it separate from direct Supabase RPC routes until a real durable adapter and runtime composition root exist.
+3. **WP-D.3C — Replay contract:** the versioned response snapshot helper and deterministic tests are added; next implement persistence/retrieval only after the durable runtime boundary is approved.
 4. **WP-D.3D — SQL remediation proposal:** prepare reviewed migration diffs for actor/scope validation before replay, identity binding, and wrapper provenance. Do not apply while migration freeze is active.
 5. **WP-D.3E — Controlled PostgreSQL proof:** after explicit authorization and isolated non-production DB availability, run same-key concurrent tests and failure injection. Required assertions: one domain mutation, one audit, one outbox event, exact response replay, cross-actor denial, cross-scope denial, and full rollback.
 6. **WP-D.3F — Route matrix:** reconcile every mutation endpoint and dedicated lifecycle command, including admin configuration and AI settings, against the canonical identity/transaction contract.
@@ -140,4 +162,4 @@ Do not persist a terminal FAILED state for a transaction that has fully rolled b
 - No database connection, DDL/DML, migration apply, Auth/Storage setting change, production deployment or merge was performed.
 - PR #343 remains draft.
 
-**Current WP-D.3 status:** design contract recorded and the pure identity helper/test source added. Runtime integration, typed replay snapshots, SQL remediation, and live database proof remain open. The latest commits have no reported CI runs/status checks yet; do not infer tests passed.
+**Current WP-D.3 status:** design contract, pure identity helper/tests, and pure response snapshot helper/tests are added. Runtime wiring, durable snapshot persistence/retrieval, SQL remediation, and live database proof remain open. The latest commits have no reported CI runs/status checks yet; do not infer tests passed.
