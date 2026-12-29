@@ -69,9 +69,9 @@ const authzPolicySource=api.slice(api.indexOf('const AUTHZ_POLICY_VERSION='),api
 const authzFunctionSource=extractFunction(api,'authorizeGenericMutation','\n\nDeno.serve');
 const authorize=vm.runInNewContext(authzPolicySource+'\n'+authzFunctionSource+'\nauthorizeGenericMutation',{});
 
-const makeAdmin=({detainees=[],resources={},memberships=[]}={})=>({
+const makeAdmin=({detainees=[],resources={},memberships=[],scopes=[{id:scopeA,active:true}]}={})=>({
   from(table){
-    const rows=table==='mta_detainees'?detainees:table==='mta_profile_scopes'?memberships:(resources[table]||[]);
+    const rows=table==='mta_detainees'?detainees:table==='mta_profile_scopes'?memberships:table==='mta_scopes'?scopes:(resources[table]||[]);
     const filters=[];
     const query={
       select(){return query;},
@@ -190,9 +190,12 @@ test('Block and Room generic PATCH/DELETE are closed in favor of master commands
 
 
 // Behavioral contract for deterministic scope resolution on master-data creation.
-const scopeResolverSource=extractFunction(api,'resolveActiveWriteScope','\nconst normalizeIdentityText=');
+const scopeResolverStart=api.indexOf('const verifyActiveScope=');
+const scopeResolverEnd=api.indexOf('const normalizeIdentityText=',scopeResolverStart);
+assert.ok(scopeResolverStart>=0&&scopeResolverEnd>scopeResolverStart,'active scope resolver source boundary exists');
+const scopeResolverSource=api.slice(scopeResolverStart,scopeResolverEnd);
 const resolveScope=vm.runInNewContext(scopeResolverSource+'\nresolveActiveWriteScope',{});
-const makeScopeAdmin=rows=>({from(){const filters=[];let max=Infinity;const found=()=>rows.filter(r=>filters.every(([k,v])=>r[k]===v));const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},limit(n){max=n;return q;},maybeSingle(){return Promise.resolve({data:found()[0]||null,error:null});},then(resolve,reject){return Promise.resolve({data:found().slice(0,max),error:null}).then(resolve,reject);}};return q;}});
+const makeScopeAdmin=(memberships,scopes=memberships.map(row=>({id:row.scope_id,active:true})))=>({from(table){const rows=table==='mta_profile_scopes'?memberships:table==='mta_scopes'?scopes:[];const filters=[];let max=Infinity;const found=()=>rows.filter(r=>filters.every(([k,v])=>r[k]===v));const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},limit(n){max=n;return q;},maybeSingle(){return Promise.resolve({data:found()[0]||null,error:null});},then(resolve,reject){return Promise.resolve({data:found().slice(0,max),error:null}).then(resolve,reject);}};return q;}});
 test('scope resolver infers only a single active membership',async()=>{
   const result=await resolveScope({admin:makeScopeAdmin([{profile_id:actor,scope_id:scopeA,active:true}]),userId:actor});
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:true,scopeId:scopeA});
@@ -224,4 +227,17 @@ test('scope resolver verifies an explicitly selected membership beyond the ambig
   const rows=[scopeA,scopeB,'scope-c'].map(scope_id=>({profile_id:actor,scope_id,active:true}));
   const result=await resolveScope({admin:makeScopeAdmin(rows),userId:actor,requestedScopeId:'scope-c'});
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:true,scopeId:'scope-c'});
+});
+
+test('generic scoped authorization denies an inactive scope despite active membership',async()=>{
+  const result=await authorize(authInput({
+    admin:makeAdmin({detainees:[scopedDetainee],memberships:[member],scopes:[{id:scopeA,active:false}]})
+  }));
+  assert.equal(result.allowed,false);
+  assert.equal(result.reasonCode,'SCOPE_DENIED');
+});
+test('scope resolver denies inactive scope despite active membership',async()=>{
+  const rows=[{profile_id:actor,scope_id:scopeA,active:true}];
+  const result=await resolveScope({admin:makeScopeAdmin(rows,[{id:scopeA,active:false}]),userId:actor});
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{ok:false,error:'SCOPE_DENIED'});
 });
