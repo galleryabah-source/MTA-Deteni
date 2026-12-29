@@ -104,14 +104,16 @@
     if(!me?.user||!me?.profile)throw new Error('PRODUCTION_IDENTITY_INVALID');
     const resources=['blocks','rooms','detainees','placements','movements','leaves','documents','audit'];
     const [blocks,rooms,detainees,placements,movements,leaves,documents,audit]=await Promise.all(resources.map(resource=>request(resource,{sessionOverride:sessionToken})));
+    const activeScopes=Array.isArray(me.activeScopes)?me.activeScopes:[];
+    const selectedAdminScopeId=String(window.__mtaAdminConfigScopeId||(activeScopes.length===1?activeScopes[0].id:'')).trim();
+    if(selectedAdminScopeId)window.__mtaAdminConfigScopeId=selectedAdminScopeId;
     let adminConfig={ok:true,data:{settings:{}},skipped:false};
     try{
-      adminConfig=await request('admin-config',{sessionOverride:sessionToken});
+      if(!selectedAdminScopeId)throw Object.assign(new Error('SCOPE_SELECTION_REQUIRED'),{status:409,data:{error:'SCOPE_SELECTION_REQUIRED'}});
+      adminConfig=await request('admin-config',{sessionOverride:sessionToken,query:'?scope_id='+encodeURIComponent(selectedAdminScopeId)});
     }catch(error){
-      // admin-config is optional for operational hydration. 403/409 are
-      // authorization boundaries and 404 means this deployment has no
-      // admin-config route; none of these conditions may block the canonical
-      // operational runtime from reaching CONNECTED/LOADED.
+      // Admin config is optional for operational hydration. Multi-scope users
+      // must explicitly select a scope before this control plane is loaded.
       if(error?.status!==403&&error?.status!==404&&error?.status!==409)throw error;
       adminConfig={ok:true,data:{settings:{}},skipped:true,reason:error?.data?.error||error?.message||'ADMIN_CONFIG_UNAVAILABLE'};
     }
@@ -121,7 +123,7 @@
     const ps=placements.data.map(mapPlacement).map(p=>{const room=rs.find(r=>r.id===p.roomId);return {...p,block:p.block||room?.block||'',room:p.room||room?.room||''}});
     const legacyProjected=projectLegacyPlacements(ds,rs,ps);
     const effectivePlacements=[...ps,...legacyProjected];
-    const state={meta:{version:4,mode:'PRODUCTION',loadedAt:new Date().toISOString()},activeScopes:Array.isArray(me.activeScopes)?me.activeScopes.map(scope=>({id:String(scope.id),code:String(scope.code||''),name:String(scope.name||'')})):[],blocks:blocks.data.map(mapBlock),rooms:rs,detainees:ds,placements:effectivePlacements,movements:movements.data.map(mapMovement),leaves:leaves.data.map(mapLeave),documents:documents.data.map(mapDocument),audit:audit.data.map(mapAudit),adminSettings:{...(adminConfig.data?.settings||{}),role:String(me.role||me.profile?.role||'').toUpperCase()},legacyPlacementProjectionCount:legacyProjected.length};
+    const state={meta:{version:4,mode:'PRODUCTION',loadedAt:new Date().toISOString()},activeScopes:Array.isArray(me.activeScopes)?me.activeScopes.map(scope=>({id:String(scope.id),code:String(scope.code||''),name:String(scope.name||'')})):[],blocks:blocks.data.map(mapBlock),rooms:rs,detainees:ds,placements:effectivePlacements,movements:movements.data.map(mapMovement),leaves:leaves.data.map(mapLeave),documents:documents.data.map(mapDocument),audit:audit.data.map(mapAudit),adminSettings:{...(adminConfig.data?.settings||{}),scopeId:adminConfig.data?.scopeId||selectedAdminScopeId||'',role:String(me.role||me.profile?.role||'').toUpperCase()},legacyPlacementProjectionCount:legacyProjected.length};
     for(const k of ['blocks','rooms','detainees','placements','movements','leaves','documents','audit'])if(!Array.isArray(state[k]))state[k]=[];
     window.__mtaProductionState=Object.freeze(structuredClone(state));
     window.__mtaRuntimeStatus={mode:'PRODUCTION',database:'CONNECTED',ai:'OFF',syntheticOnly:false,readOnly:false,identity:'VALIDATED',adminConfig:adminConfig.skipped?'RBAC_BOUNDARY':'LOADED',loadedAt:state.meta.loadedAt};
@@ -132,13 +134,31 @@
     // must be emitted by the server-side canonical mutation transaction.
     return {ok:false,code:'AUDIT_WRITE_DISABLED'};
   }
-  async function updateAdminConfig(settings,{requestId,correlationId,idempotencyKey}={}){
+  async function loadAdminConfig(scopeId){
+    if(!isProduction())throw new Error('NOT_PRODUCTION');
+    const id=String(scopeId||'').trim();
+    if(!id)throw new Error('ADMIN_CONFIG_SCOPE_REQUIRED');
+    const result=await request('admin-config',{query:'?scope_id='+encodeURIComponent(id)});
+    window.__mtaAdminConfigScopeId=id;
+    const current=state();
+    if(current){
+      const next=structuredClone(current);
+      next.adminSettings={...(next.adminSettings||{}),...(result.data?.settings||{}),scopeId:String(result.data?.scopeId||id)};
+      window.__mtaProductionState=Object.freeze(next);
+    }
+    window.__mtaRuntimeStatus={...(window.__mtaRuntimeStatus||{}),adminConfig:'LOADED'};
+    return result;
+  }
+  async function updateAdminConfig(settings,{requestId,correlationId,idempotencyKey,scopeId}={}){
     if(!isProduction())throw new Error('NOT_PRODUCTION');
     if(!settings||typeof settings!=='object'||Array.isArray(settings))throw new Error('ADMIN_CONFIG_SETTINGS_INVALID');
+    const selectedScopeId=String(scopeId||window.__mtaAdminConfigScopeId||state()?.adminSettings?.scopeId||'').trim();
+    if(!selectedScopeId)throw new Error('ADMIN_CONFIG_SCOPE_REQUIRED');
     const key=String(idempotencyKey||'').trim();
     if(key.length<8)throw new Error('IDEMPOTENCY_KEY_REQUIRED');
     const reqId=String(requestId||crypto.randomUUID()),correlation=String(correlationId||crypto.randomUUID());
-    const result=await request('admin-config',{method:'PATCH',body:{settings},headers:{'X-Request-Id':reqId,'X-Correlation-Id':correlation,'Idempotency-Key':key}});
+    const result=await request('admin-config',{method:'PATCH',body:{scope_id:selectedScopeId,settings},headers:{'X-Request-Id':reqId,'X-Correlation-Id':correlation,'Idempotency-Key':key}});
+    window.__mtaAdminConfigScopeId=selectedScopeId;
     const refreshed=await hydrate();
     return {...result,ok:true,code:'ADMIN_CONFIG_UPDATED',state:refreshed,requestId:reqId,correlationId:correlation};
   }
@@ -153,7 +173,13 @@
       'X-Correlation-Id':String(correlationId||crypto.randomUUID()),
       ...(idempotencyKey?{'Idempotency-Key':String(idempotencyKey)}:{})
     };
-    const result=await request(resource,{method,id,body:method==='DELETE'?undefined:body,headers:requestHeaders});
+    let requestBody=body;
+    if(resource==='admin-config'&&method==='PATCH'){
+      const selectedScopeId=String(body?.scope_id||window.__mtaAdminConfigScopeId||state()?.adminSettings?.scopeId||'').trim();
+      if(!selectedScopeId)throw new Error('ADMIN_CONFIG_SCOPE_REQUIRED');
+      requestBody={...body,scope_id:selectedScopeId};
+    }
+    const result=await request(resource,{method,id,body:method==='DELETE'?undefined:requestBody,headers:requestHeaders});
     const refreshed=await hydrate();
     return {ok:true,code:'PRODUCTION_'+resource.toUpperCase()+'_'+operation.toUpperCase()+'_COMMITTED',data:result.data,row:result.row,state:refreshed,replayed:!!result.replayed,requestId:requestHeaders['X-Request-Id'],correlationId:requestHeaders['X-Correlation-Id']};
   }
@@ -232,5 +258,5 @@
     return {...response,state:refreshed,replayed:!!response.replayed};
   }
   async function refresh(){return hydrate()}
-  window.mtaProductionStateAdapter=Object.freeze({isProduction,isProductionPersistenceEnabled,hydrate,refresh,createBackup,restoreBackup,executeMovement,mutateResource,updateAdminConfig,writeAudit,mutateDetainee,getDetaineeNotes,createDetaineeNote,get:()=>state(),apiBase:API,request});
+  window.mtaProductionStateAdapter=Object.freeze({isProduction,isProductionPersistenceEnabled,hydrate,refresh,loadAdminConfig,createBackup,restoreBackup,executeMovement,mutateResource,updateAdminConfig,writeAudit,mutateDetainee,getDetaineeNotes,createDetaineeNote,get:()=>state(),apiBase:API,request});
 })();
