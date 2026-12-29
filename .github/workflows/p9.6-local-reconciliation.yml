@@ -50,7 +50,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "select current_database(), current_user, inet_server_addr(), inet_server_port();"
       - name: Install local Supabase compatibility objects
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role noinherit nologin; end if; end \$\$;"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role noinherit nologin; end if; if not exists (select 1 from pg_roles where rolname='p9_6_authenticator') then create role p9_6_authenticator login password 'p9_6_authenticator_local_only' noinherit; end if; grant anon, authenticated to p9_6_authenticator; end \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f p9.6/00-local-supabase-compat.sql
       - name: Run P9.6 reconciliation engine regression tests
         run: node --test test/p9.6-reconciliation-engine.test.mjs
@@ -81,7 +81,7 @@ jobs:
       - name: Start disposable PostgREST service
         run: |
           docker run -d --name p9-6-postgrest --network host \
-            -e PGRST_DB_URI="postgres://mta_p96:mta_p96_local_only@127.0.0.1:5432/mta_deteni_p96" \
+            -e PGRST_DB_URI="postgres://p9_6_authenticator:p9_6_authenticator_local_only@127.0.0.1:5432/mta_deteni_p96" \
             -e PGRST_DB_SCHEMAS="public,p9_6_it" \
             -e PGRST_DB_ANON_ROLE="anon" \
             -e PGRST_JWT_SECRET="mta-deteni-local-only-postgrest-jwt-secret-2026" \
