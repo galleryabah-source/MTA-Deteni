@@ -1,0 +1,232 @@
+# MTA DETENI — Master Roadmap Reconciliation Matrix
+Tanggal audit: 2026-12-29
+Repository: galleryabah-source/MTA-Deteni
+Baseline branch: main
+Baseline SHA: 27e194071b0980135504f363fad2f4a10834e6a1
+Status dokumen: AUDIT BASELINE / PROPOSED CONTROL REGISTER
+Perubahan runtime/database/production: TIDAK ADA
+
+## 1. Tujuan dan aturan penggunaan
+
+Dokumen ini menyelaraskan:
+- Master Blueprint v1.1;
+- Master Roadmap v1.2 (D0–D10);
+- Implementation Build Order v1.0;
+- rancangan teknis Pengerjaan V.01 (P9.2–P9.13);
+- PROJECT_STATUS.md;
+- FEATURE_REGISTRY.md;
+- FEATURE_INVENTORY.md;
+- PR dan workflow evidence yang diperiksa pada 2026-12-29.
+
+Dokumen ini bukan pengganti blueprint/roadmap. Dokumen ini adalah register rekonsiliasi untuk menunjukkan hubungan deliverable bisnis, fondasi teknis, implementasi, dan evidence.
+
+Aturan:
+1. Baseline kebenaran kode tetap branch main pada SHA di atas. Perubahan pada PR open/draft tidak dianggap telah diterapkan pada main.
+2. Status fase hanya dapat dinaikkan setelah seluruh acceptance criteria dan gate evidence fase tersebut terpenuhi.
+3. CI PASS pada PR tidak sama dengan merge, deployment, runtime verification, production authorization, atau UAT.
+4. Desain/contract, source implementation, automated test, controlled runtime, UAT, dan production evidence harus dicatat terpisah.
+5. Migration Freeze=TRUE, AI_ENABLED=FALSE, production write gate=OFF, synthetic data only, production access=NOT AUTHORIZED tetap berlaku sampai ada keputusan formal terpisah.
+6. Tidak ada schema migration, production DDL/DML, deployment, merge, atau penggunaan data deteni nyata yang diotorisasi oleh dokumen ini.
+7. Tidak boleh membuat persentase fase agregat tanpa bobot acceptance criteria yang disepakati dan evidence lengkap.
+
+## 2. Status vocabulary
+
+| Status | Makna |
+|---|---|
+| DOCUMENTED | Blueprint/contract/dokumen tersedia; bukan bukti implementasi. |
+| IMPLEMENTED | Source capability ada; acceptance runtime belum tentu terpenuhi. |
+| TESTED | Automated test/CI tersedia dan hasilnya dicatat untuk SHA tertentu. |
+| CONTROLLED-NONPROD VERIFIED | Bukti runtime/integrasi pada environment disposable/synthetic sesuai ruang lingkup yang disebutkan. |
+| UAT VERIFIED | Pengguna/aktor dan proses bisnis telah menerima hasil melalui UAT terdokumentasi. |
+| PRODUCTION VERIFIED | Bukti produksi yang sah dan otorisasi governance tersedia. |
+| PARTIAL | Sebagian deliverable ada, sebagian acceptance belum terbukti. |
+| BLOCKED / NO-GO | Ada blocker atau gate belum dipenuhi. |
+| NOT EVIDENCED | Evidence yang cukup belum ditemukan dalam sumber yang diperiksa. |
+
+## 3. Master roadmap D0–D10 reconciliation
+
+| Fase | Deliverable wajib dari Master Roadmap | Bukti repository yang ditemukan | Gap / acceptance yang belum terbukti | Status audit |
+|---|---|---|---|---|
+| D0 Governance & Discovery | Positioning PKP; AS-IS lintas RAP/PERKES/KAMTIB/TU/pimpinan; baseline KPI; authority/responsibility; legal/SOP; klasifikasi; stakeholder/process owner | Master Blueprint dan Roadmap mendefinisikan positioning, proses, aktor dan arah tata kelola | Bukti interview/validasi stakeholder, baseline KPI yang disetujui, legal/SOP sign-off, process-owner acceptance dan gate D0 formal belum ditautkan dalam evidence register | PARTIAL / NOT EVIDENCED |
+| D1 Process, Data & Document Contract | TO-BE process; SOP/control points; data dictionary/lifecycle/provenance/retention; authority matrix; SoD; workflow; dua Document Contract; RBAC Permission Catalog dan Super Admin policy | Blueprint/Roadmap dan P9.6 authorization matrix memuat sebagian kontrak. Document dan RBAC requirements tercantum jelas di Roadmap | Approval formal seluruh process/data/authority/document/RBAC contract belum terbukti. Dua DOCX contract perlu diturunkan menjadi template/field/numbering/signature/version acceptance yang teruji | PARTIAL |
+| D2 Architecture & Security Foundation | Target architecture/trust boundary; threat model; RBAC/ABAC; restricted PERKES boundary; RLS; auth/session; encryption; storage; audit; backup/DR; observability; scanning; CI security | P9 kernel, auth/RBAC, audit hash-chain, RLS/CI dan backup design sudah memiliki source/test lineage. PR #344–#353 berisi hardening lanjutan | Runtime database adapter composition, universal scope enforcement, complete export/restore, key/secret/storage controls, threat-model approval dan D2 sign-off harus direkonsiliasi | PARTIAL / SECURITY NO-GO |
+| D3 Core Administration | Auth/users/roles/permissions; detainee master; document registry; block/room/bed; status history; timeline; provenance; completeness; restricted domain | Feature Registry/Inventory memuat detainee, user management, placement/room, detail/history, document capability dan tests | Production runtime verification, full field-level authorization, cross-scope regression, data provenance/completeness acceptance dan restricted PERKES UAT belum lengkap | IMPLEMENTED / CONTROLLED EVIDENCE PARTIAL |
+| D4 Movement, Identification, Headcount & Temporary Exit | Movement ledger; placement transfer; headcount; QR; room list; temporary exit; purpose; approval; escort; departure/return; alerts/exceptions | Inventory memuat movement, placement, headcount, leave, escort, QR dan browser/domain regression. PR #349 memperbaiki replay authorization di branch | PR #349 belum merged; universal scope membership dan transactional consistency harus diverifikasi pada canonical main. End-to-end business acceptance untuk request→approval→letter→escort→return→result belum ditunjukkan lengkap | IMPLEMENTED / SECURITY GATE OPEN |
+| D5 Document Engine — CORE MVP OUTPUT | DOCX Surat Izin Keluar Sementara dan DOCX Surat Tugas Pengawalan; controlled template; merge; version/effective date; validation; numbering/register; approval/signature; ID/hash; download audit; archive/history | Daily Guard Report renderer/lifecycle dan document capabilities tercatat dalam registry/inventory | Dua DOCX wajib belum memiliki bukti end-to-end lengkap yang ditemukan dalam pemeriksaan. Daily Guard Report bukan pengganti dua output inti. Template governance, role access, numbering, approval, historical binding, archive dan rendering regression perlu evidence | PARTIAL / MVP GAP |
+| D6 Workflow, Approval, Leadership & RBAC Administration | Task inbox; review/reject/revise; signature/issue/archive; PETUNJUK/ARAHAN/REKOMENDASI/DISPOSISI; acknowledgement/action/response/closure; Super Admin RBAC console; atomic save; second approval; rollback; audit | User Management dan sejumlah RBAC/auth contracts tersedia; policy scope dibahas PR #345–#347 | Bukti lengkap Super Admin RBAC Console dan seluruh leadership direction lifecycle tidak ditemukan. Head Rudenim vs Super Admin separation, second approval, versioned policy, atomic save, rollback, cache invalidation dan audit acceptance perlu dibuktikan | PARTIAL / NOT EVIDENCED |
+| D7 Intelligent Intake | OCR, authorized official message, transcript extraction, structured draft, confidence, validation queue, human verification, provenance, quarantine/raw vault | MFE evidence intake adapter dan evidence-to-daily-report capability tercatat | MFE adapter tidak membuktikan OCR/transcript/official message ingestion pipeline. Human verification, quarantine, provenance dan larangan direct intake→approved record perlu end-to-end evidence | PARTIAL |
+| D8 Reporting & Operational Intelligence | Executive/RAP/PERKES/KAMTIB/TU/Head dashboards; KPI; briefing; turnaround; completeness; exceptions; trends; recommendations/follow-up | Statistics, room dashboard, daily report, MFE daily dataset/report capabilities tercatat | Role-specific dashboard isolation, KPI source-of-truth, data quality, reporting authorization dan controlled operational acceptance belum lengkap | IMPLEMENTED / RUNTIME GATED |
+| D9 Pilot, Security Hardening & UAT | Controlled pilot; synthetic first; SOP/training; unit/integration/E2E; auth/RBAC regression; security/performance; backup/restore drill; audit integrity; DOCX regression; accessibility/usability; all named actors UAT | Banyak workflow CI dan synthetic tests. PR #348/#349 green; PR #352 runner compatibility green; PR #351 negative restore proof | PR #351 E2E/device failed at its recorded SHA; PR #353 E2E failed at its recorded SHA; restore success/scope isolation/export completeness not proven; actor UAT, performance/load, training, DOCX regression and D9 gate sign-off not evidenced | BLOCKED / NO-GO |
+| D10 Production & Institutionalization | Authorized infrastructure/deployment; approved migration; monitoring/backup/IR; access review; RBAC recertification; training; KPI review; audit; improvement | Historical controlled synthetic runtime and CI evidence exists; governance locks explicitly retained | Production access not authorized; migration freeze active; no production migration/deployment approval; pilot and D9 acceptance incomplete | NO-GO |
+
+## 4. P9.x technical workstream reconciliation
+
+P9.x adalah platform/kernel workstream lintas fase D0–D10, bukan roadmap bisnis pengganti D0–D10.
+
+| P9.x | Kontrak/tujuan dari Pengerjaan V.01 | Evidence/status yang dapat dipertahankan | Gap / next acceptance |
+|---|---|---|---|
+| P9.0 Repository Audit | Baseline dan repository reality | Repository audit lineage tersedia | Refresh source-grounded audit setiap baseline berubah |
+| P9.1 Runtime Skeleton | Runtime foundation | Runtime skeleton/contract dan CI lineage ada | Verifikasi runtime composition pada target controlled non-production |
+| P9.2 Configuration | Fail-closed config | Contract/tests dan AI-OFF boundary ada | Secret/env/runtime behavior dan deployment parity evidence |
+| P9.3 Authentication Kernel | Identity/session | Auth/session implementation dan tests ada | Session lifecycle, revocation, role/profile consistency, runtime proof |
+| P9.4 Authorization Kernel | Role+permission+scope+duty+resource+state+policy | Authorization kernel dan adversarial tests ada; PR #347–#349 memperbaiki beberapa jalur | Exact-scope membership harus konsisten untuk seluruh read/write/export/replay paths; PR belum merged |
+| P9.5 Audit Kernel | Immutable audit, hash chain, actor/correlation, failure behavior | Hash-chain migration, immutable triggers, audit tests/CI lineage | Audit completeness, duplicate handling, failure policy dan resource-scoped audit access |
+| P9.6 Database Adapter | Adapter, repository, RLS, schema contract, role separation | P9.6-A/B historical controlled-nonprod contract evidence; PR #344 adds runtime reality audit and scoped PostgREST read tests | Concrete runtime adapter composition and canonical DB access path still require acceptance; PR #344 open, one commit behind main at audit time |
+| P9.7 Transaction + Idempotency | Atomic transactions and safe replay | Existing transaction/idempotency/NID concurrency contracts and tests | Runtime composition and unknown commit outcome semantics; mutation authorization before replay across every command |
+| P9.8 Outbox | Reliable event publication | Outbox capability/test lineage in inventory | End-to-end integration with canonical mutation, retry, dead-letter/reconciliation and observability evidence |
+| P9.9 Private Storage | Private file/object storage | Contract/capability lineage recorded | Runtime storage policy, signed access, malware/content validation, retention and authorization proof |
+| P9.10 Observability | Structured logs, metrics, traces, correlation | Contract and controlled-nonprod evidence recorded in PROJECT_STATUS | End-to-end trace propagation and operational alert/runbook evidence |
+| P9.11 Test Harness | Repeatable test and fixture system | Existing test harness and disposable PostgreSQL workflows | Unified coverage of exact-scope, restore/export, document and cross-domain acceptance |
+| P9.12 CI | Deterministic CI gates | CI workflows exist; PR #344/#348/#349/#352 show green workflows on exact heads | Merge dependency and runner changes safely; require branch protection and exact-head evidence |
+| P9.13 Kernel Certification | Integrated kernel gate | Workflow runs PASS on several PR heads, including #348/#349; #347 8/8 | Certification scope must not be overgeneralized; merged-main and runtime evidence remain separate |
+
+## 5. Crosswalk: D phases × P9.x
+
+| Business phase | Primary P9 dependencies | Required technical evidence |
+|---|---|---|
+| D0 | P9.0, P9.10 | baseline traceability, evidence registry, governance context |
+| D1 | P9.4, P9.5, P9.7, P9.11 | permission catalog, process/document state machines, SoD, audit and contract tests |
+| D2 | P9.2–P9.6, P9.9–P9.12 | trust boundary, identity, exact authorization, RLS, storage, audit, backup, CI |
+| D3 | P9.3–P9.7, P9.9–P9.13 | identity, scoped CRUD, transactional mutation, audit, private documents, tests |
+| D4 | P9.4–P9.8, P9.10–P9.13 | scope authorization, replay safety, atomic movement/leave, outbox, evidence |
+| D5 | P9.4–P9.9, P9.11–P9.13 | template access, atomic issuance/numbering, immutable audit, private storage, DOCX regression |
+| D6 | P9.2–P9.8, P9.10–P9.13 | RBAC policy versioning, second approval, audit, atomic save, rollback, cache invalidation |
+| D7 | P9.2, P9.4, P9.5, P9.8–P9.13 | quarantine, provenance, human verification, access control, outbox and audit |
+| D8 | P9.3–P9.6, P9.10–P9.13 | role/scope filtered queries, data freshness, provenance, KPI reconciliation, monitoring |
+| D9 | P9.4–P9.13 | security, performance, restore, audit, UAT, evidence integrity |
+| D10 | All relevant P9 gates | formal governance clearance, approved deployment/migration, operational controls |
+
+## 6. PR/evidence register (snapshot 2026-12-29)
+
+All PRs below were open and draft at audit time. None is treated as merged into main.
+
+| PR | Head SHA | Scope | Latest observed CI at exact SHA | Audit disposition |
+|---|---|---|---|---|
+| #344 | bbfd78cf53ae8e888c3c8e64f1d56832d08ea9d6 | P9.6 adapter boundary, scoped read integration, runtime audit | 10/10 PASS | Review dependency/base drift; open/draft |
+| #345 | c7b85c51a4db1cae0fc7b68ef7e8153decdf3f04 | OWNER/ADMIN exact membership policy | 1 workflow PASS observed | Depends on #344 branch; reconcile before merge |
+| #346 | 243b2a9d8ca0d9120004f85d0e005c083b95e896 | Authorization bypass source audit | E2E FAIL; other observed workflows PASS | Documentation/source audit; open/draft |
+| #347 | ce274482a7112e9f257daaf731728c34fd326a7b | Generic mutation exact-scope auth | 8/8 PASS | Not merged; review against #344/#345 |
+| #348 | 956fd51a8b743e801fcbe456696a5f12d82a59db | Detainee notes scope auth + forward-only SQL | 10/10 PASS | Migration remains unmerged and governed |
+| #349 | 3adaeed2ed898f2b43621c8ca726f3b01a9c374f | Movement replay authorization | 10/10 PASS | Review replay/destination semantics; not merged |
+| #350 | f1fa5d145d03d58e1265d7c525800cafe0f71892 | Backup/restore source audit | 4 PASS, 2 in_progress at observation | Recheck exact-head workflows |
+| #351 | ef67e52d53094dc3ee2e8be7beff9c302063e8ab | Disposable PostgreSQL restore negative-path proof | 7 PASS, E2E and Device Regression FAIL | Negative path only; no successful restore certification |
+| #352 | 43a8554de2d9cc26257ae9a6aafd74625ebd6a19 | Playwright runner Ubuntu 24.04 compatibility | 5/5 PASS | Runner remediation; not a retroactive pass for other PR heads |
+| #353 | 708982290d3465a1cb3509fad144a510e3a5c4ba | Safe scoped backup/restore architecture proposal | Static/NID/Domain/Production gate PASS; E2E FAIL | Design only; no runtime implementation |
+
+### PR dependency and merge safety findings
+
+- PR #344 base SHA is 0f8b79855955b40d4ef1e78b6cdf290c289fcf5f while main baseline is 27e194071b0980135504f363fad2f4a10834e6a1. Comparison at audit time showed #344 branch one commit behind main and 88 commits ahead/diverged. Rebase/merge-base review is required; do not merge blind.
+- PR #345 targets PR #344 branch, not main. It must be deliberately rebased/retargeted or merged in a reviewed dependency sequence; do not assume the branch chain is safe.
+- PR #347–#353 are independent branches from main at recorded heads, except as noted. Their shared workflow changes and overlapping auth/backup surfaces require cross-PR conflict review.
+- CI PASS on a PR head does not change main and does not authorize merge/deployment.
+
+## 7. Confirmed high-priority findings
+
+### F-01 — Branch protection absent
+The main branch API response at audit time reported protected=false and required status checks disabled. This conflicts with the project's evidence-based merge discipline. Repository administration permission may be required to enable protection/rulesets. Do not bypass this with informal merge approval.
+
+### F-02 — Authorization bypass remains in main baseline
+The baseline source contains an OWNER/ADMIN early-ALLOW in generic mutation authorization. PR #347 addresses this path; PR #348 and #349 address additional paths. Until accepted and merged under governance, treat the baseline as having an open security finding.
+
+### F-03 — Backup export/restore is not safely scoped/certified
+Source audit found global/unfiltered export roots and restore semantics that conflict with immutable audit history and omit activity/health roots. PR #350 documents findings; #351 proves one negative rollback path; #353 proposes safer design. Successful scoped restore/export completeness remains unproven.
+
+### F-04 — P9.6 runtime adapter composition gap
+The P9.6 runtime reality audit in PR #344 identifies that the adapter contract is not yet the deployed Edge API database path. The scoped PostgREST integration work is valuable but must not be described as proof that all application DB operations have been migrated to that adapter.
+
+### F-05 — D5 mandatory DOCX outputs not evidenced end-to-end
+The roadmap requires two mandatory DOCX outputs. Existing report/document capabilities do not by themselves satisfy the D5 contract. Record separate acceptance evidence for each document.
+
+### F-06 — D6 RBAC/Leadership workflows not evidenced end-to-end
+User management and security contracts exist, but the complete versioned Super Admin RBAC Console and leadership direction lifecycle have not been evidenced as accepted end-to-end workflows.
+
+### F-07 — D7 intake scope must not be overstated
+MFE evidence intake is not equivalent to complete OCR/official message/transcript ingestion with quarantine and human verification.
+
+### F-08 — Feature inventory is stale relative to audit date
+FEATURE_INVENTORY.md is dated 2026-09-27 and uses an older baseline. It should be refreshed only after checking exact current source and test evidence. Do not bulk-promote feature statuses.
+
+## 8. Recommended execution sequence
+
+### Wave A — Baseline and governance reconciliation
+1. Reconcile PR #344 base drift and PR #345 dependency.
+2. Cross-review #347–#349 against the canonical authorization matrix and each other.
+3. Require exact-head CI and review evidence for every candidate.
+4. Establish branch protection/rulesets with required checks if repository permissions allow.
+5. Update the project status ledger after the PR disposition is known.
+
+### Wave B — P9.6 closure evidence
+1. Prove exact-scope authorization on all read/write/export/restore/replay routes.
+2. Map scope derivation for every backup root from actual schema/FK definitions.
+3. Implement and test scoped export with snapshot consistency, pagination, per-root counts/fingerprints, and completion marker.
+4. Design and test safe scoped restore preserving destination audit history and including required activity/health roots.
+5. Demonstrate successful and negative restore in disposable PostgreSQL, including two-scope isolation and atomic rollback.
+6. Reconcile runtime adapter composition without introducing a competing database path.
+
+### Wave C — P9.7–P9.13 integrated kernel
+1. Validate transaction and idempotency lifecycle including IN_DOUBT/unknown commit.
+2. Integrate outbox and audit atomically with critical domain mutations.
+3. Validate private storage authorization and provenance.
+4. Ensure trace/correlation, metrics, health and actionable alerts.
+5. Run consolidated tests and exact-head CI.
+6. Re-certify kernel only for the proven runtime boundary.
+
+### Wave D — Business MVP closure
+1. Complete D5 DOCX Surat Izin Keluar Sementara.
+2. Complete D5 DOCX Surat Tugas Pengawalan.
+3. Implement document template registry, version binding, numbering/register, approval/signature metadata, hash, download audit, archive.
+4. Complete D6 workflow, leadership direction and Super Admin RBAC console according to D1/D2 policy.
+5. Complete D7 controlled intake pipeline with mandatory human verification.
+6. Reconcile D8 dashboards/KPIs to canonical source and role/scope permissions.
+
+### Wave E — D9/D10
+Only after prior gates:
+- actor-based UAT;
+- SOP/training;
+- load/performance and accessibility;
+- backup/restore drill;
+- security/RBAC regression;
+- governance clearance;
+- production deployment and institutionalization.
+
+## 9. Gate acceptance checklist
+
+A phase may be marked complete only when all applicable items have evidence:
+
+- [ ] Blueprint requirement mapped to one or more deliverables.
+- [ ] Process/data/authority contract approved where applicable.
+- [ ] Feature IDs and inventory updated without duplicate identity.
+- [ ] Source implementation exists on a traceable commit.
+- [ ] Positive and negative tests exist.
+- [ ] Exact-head CI passed for relevant workflows.
+- [ ] Security/scope/SoD tests passed.
+- [ ] Controlled runtime evidence exists where required.
+- [ ] UAT actor evidence exists for business acceptance.
+- [ ] Audit/provenance evidence exists.
+- [ ] Backup/restore evidence exists where data recovery is relevant.
+- [ ] Deployment and production authorization are explicitly approved before production claims.
+
+## 10. Explicit non-claims
+
+This reconciliation does NOT claim:
+- all D0–D10 phases are complete;
+- all P9.x contracts are runtime-complete;
+- all PRs listed are merged;
+- production database or real detainee data has been tested;
+- successful complete scoped backup/restore is certified;
+- D5 mandatory DOCX outputs are accepted;
+- D6 RBAC/leadership workflows are complete;
+- D7 intelligent intake is complete;
+- production readiness or D10 approval.
+
+## 11. Next review trigger
+
+Re-run this matrix when any of the following occurs:
+- PR #344–#353 changes state or head SHA;
+- a security finding is fixed/merged;
+- D5 DOCX acceptance evidence is added;
+- D6 RBAC/leadership acceptance is added;
+- P9.6 backup/restore positive-path and two-scope proof is complete;
+- governance explicitly changes migration/production/AI constraints.
+
+Until then, this document remains an audit baseline and does not change the authoritative roadmap.
