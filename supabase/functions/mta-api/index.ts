@@ -30,14 +30,16 @@ const denyAuthorization=(reasonCode)=>({allowed:false,reasonCode,policyVersion:A
 const allowAuthorization=()=>({allowed:true,reasonCode:"ALLOW",policyVersion:AUTHZ_POLICY_VERSION});
 
 const resolveActiveWriteScope=async({admin,userId,requestedScopeId})=>{
-  const result=await admin.from("mta_profile_scopes").select("scope_id")
-    .eq("profile_id",userId).eq("active",true).limit(2);
+  const base=admin.from("mta_profile_scopes").select("scope_id")
+    .eq("profile_id",userId).eq("active",true);
+  if(requestedScopeId){
+    const result=await base.eq("scope_id",requestedScopeId).maybeSingle();
+    if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
+    return result.data?{ok:true,scopeId:result.data.scope_id}:{ok:false,error:"SCOPE_DENIED"};
+  }
+  const result=await base.limit(2);
   if(result.error)return {ok:false,error:"SCOPE_LOOKUP_FAILED"};
   const memberships=result.data||[];
-  if(requestedScopeId){
-    const match=memberships.find(row=>row.scope_id===requestedScopeId);
-    return match?{ok:true,scopeId:match.scope_id}:{ok:false,error:"SCOPE_DENIED"};
-  }
   if(memberships.length===1&&memberships[0]?.scope_id)return {ok:true,scopeId:memberships[0].scope_id};
   if(memberships.length===0)return {ok:false,error:"SCOPE_REQUIRED"};
   return {ok:false,error:"SCOPE_SELECTION_REQUIRED"};
