@@ -49,7 +49,7 @@ create table p9_6_it.mta_detainees (
 
 create or replace function p9_6_it.can_read_scope(target_scope uuid) returns boolean
 language sql stable
-as $
+as $fn$
   select exists (
     select 1
     from p9_6_it.mta_profile_scopes m
@@ -58,7 +58,7 @@ as $
       and m.scope_id = target_scope
       and m.active and s.active
   )
-$;
+$fn$;
 
 alter table p9_6_it.mta_profiles enable row level security;
 alter table p9_6_it.mta_profiles force row level security;
