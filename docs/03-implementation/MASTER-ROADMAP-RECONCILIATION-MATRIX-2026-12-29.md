@@ -407,3 +407,14 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Health and activity records are not among the eight backup roots. Backup/restore completeness is therefore not certified for the full operational domain.
 - The Edge Function appends a second \`BACKUP_RESTORE\` event after the RPC has already appended one inside the restore transaction, creating duplicate restore audit events on successful execution.
 - Status: P0 HOLD. Migration freeze remains active. No restore, production DDL/DML, or production deployment was executed.
+
+
+## 15. P9.6 — Ambiguous multi-scope master-data creation (2026-12-29)
+
+**Finding:** the generic API creation path for `detainees`, `blocks`, and `rooms` previously selected an arbitrary active profile scope using `limit(1).maybeSingle()`. A user with more than one active membership could therefore create a record in a scope they did not explicitly select. This is a scope-selection correctness defect, even when each membership itself is valid.
+
+**Remediation in PR #347:** resolve at most two active memberships. If exactly one exists, retain the single-scope convenience path. If more than one exists, require an explicit `scope_id` and verify that it is among the actor's active memberships. Missing membership remains denied; an unassigned requested scope is denied. Server-side scope assignment remains authoritative and client scope is never trusted without membership verification.
+
+**Evidence:** behavioral tests cover single-membership inference, explicit selection among multiple memberships, missing selection, unassigned scope, and no active membership. These tests and all downstream workflows must pass on the exact PR head before review approval.
+
+**Gate:** no migration or production deployment is authorized by this source-level remediation. Migration Freeze remains TRUE; production writes remain OFF.
