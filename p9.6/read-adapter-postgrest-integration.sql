@@ -1,7 +1,7 @@
 -- Disposable integration fixture only. Creates isolated schema and synthetic rows.
 -- This file is executed only by the P9.6 CI PostgreSQL service.
 create schema if not exists p9_6_it;
-grant usage on schema p9_6_it to authenticated;
+grant usage on schema p9_6_it to authenticated, p9_6_authenticator;
 
 create or replace function p9_6_it.current_actor_id() returns uuid
 language sql stable
