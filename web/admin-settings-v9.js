@@ -120,7 +120,7 @@ async function settings(){
     effectiveRole='';
     try{
       const identity=await window.mtaProductionApi?.get?.('me');
-      effectiveRole=String(identity?.profile?.role||'').toUpperCase();
+      effectiveRole=String(identity?.profile?.role||identity?.role||'').toUpperCase();
     }catch{
       effectiveRole='';
     }
