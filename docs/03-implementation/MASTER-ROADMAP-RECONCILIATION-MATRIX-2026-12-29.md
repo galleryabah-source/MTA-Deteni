@@ -330,3 +330,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Corrected the assertion in commit `3e1e7427a2779b15f706d4ca590bc9fb223d23c0`.
 - Exact-head lookup for the corrected commit now shows all 10 expected workflows queued. No PASS claim is made until these runs complete.
 - PR #347 latest exact-head snapshot: 7/8 workflows PASS; Device Regression remains in progress.
+
+
+### PR #349 — actual PostgreSQL ACL integration test added (2026-12-29)
+- Commit `47a5f3da9e4197972776255484e5a02f9e527745` adds `test/p11-movement-rpc-acl-postgres-integration.sql`, which checks effective EXECUTE privileges for `anon`, `authenticated`, and `service_role` on both internal and public movement RPC signatures using PostgreSQL `has_function_privilege`.
+- Commit `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` wires this check into `p9.6-local-reconciliation.yml` after disposable PostgreSQL migration replay.
+- This upgrades the ACL evidence from source-regex-only to an executable disposable-PostgreSQL privilege assertion. It has not yet been executed on the latest head; exact-head CI is pending.
+- No production database was accessed, no production migration was applied, and no deployment was performed.
