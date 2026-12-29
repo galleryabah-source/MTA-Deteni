@@ -54,6 +54,8 @@ export async function executeCriticalMutation<T>(
   const decision = resolveIdempotency(existing, input.requestHash);
   if (decision === "CONFLICT") throw new Error("IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST");
   if (decision === "REPLAY") return Object.freeze({ outcome: "REPLAYED", value: undefined });
+  if (decision === "IN_PROGRESS") throw new Error("IDEMPOTENCY_IN_PROGRESS: an execution with this key is not yet complete.");
+  if (decision === "FAILED") throw new Error("IDEMPOTENCY_FAILED_REQUIRES_NEW_KEY: a failed key cannot be executed again.");
 
   return runCriticalTransaction(transactionRunner, context as TransactionContext, async () => {
     const inProgress = createIdempotencyRecord({ idempotencyKey: context.idempotencyKey, commandType: input.commandType, requestHash: input.requestHash, status: "IN_PROGRESS", createdAt: input.occurredAt });
