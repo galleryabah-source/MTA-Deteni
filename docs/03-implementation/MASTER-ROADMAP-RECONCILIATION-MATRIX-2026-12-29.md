@@ -344,3 +344,10 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Device Regression, Feature Verification, Static Integration Gate, P1 Runtime Observation, P9.13 Kernel Certification, and NID Concurrency Certification completed PASS at latest refresh.
 - Domain CI and End-to-End Journey were still in progress; Production Readiness Gate was still running. Do not call the whole PR certified until all exact-head workflows complete.
 - Clarification: migration was replayed only in ephemeral CI PostgreSQL; it has not been applied to production or a persistent environment.
+
+
+### Final refresh for PR #349 head `3e49d22ce2cedc2bc0abf7ab0c7c650d070f9bbe` (2026-12-29)
+- Completed PASS: P9.6 Local PostgreSQL Reconciliation (including actual ACL privilege test), P1 Runtime Observation, Device Regression, P9.13 Kernel Certification, NID Concurrency Certification, Feature Verification, Static Integration Gate, and Production Readiness Gate (8/10).
+- Domain CI remains in progress at `Controlled execution evidence harness`.
+- End-to-End Journey browser matrix has completed on desktop, phone, tablet, and desktop-HD; final `certify` job remains queued.
+- Overall PR #349 exact-head CI is not yet complete. Maintain Draft/HOLD until Domain CI and E2E certify.
