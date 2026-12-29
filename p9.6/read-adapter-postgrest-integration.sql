@@ -47,6 +47,19 @@ create table p9_6_it.mta_detainees (
   updated_at timestamptz not null
 );
 
+create or replace function p9_6_it.can_read_scope(target_scope uuid) returns boolean
+language sql stable
+as $
+  select exists (
+    select 1
+    from p9_6_it.mta_profile_scopes m
+    join p9_6_it.mta_scopes s on s.id = m.scope_id
+    where m.profile_id = p9_6_it.current_actor_id()
+      and m.scope_id = target_scope
+      and m.active and s.active
+  )
+$;
+
 alter table p9_6_it.mta_profiles enable row level security;
 alter table p9_6_it.mta_profiles force row level security;
 alter table p9_6_it.mta_profile_scopes enable row level security;
@@ -83,16 +96,7 @@ using (
 
 create policy p9_6_it_detainee_scope_membership on p9_6_it.mta_detainees
 for select to authenticated
-using (
-  exists (
-    select 1
-    from p9_6_it.mta_profile_scopes m
-    join p9_6_it.mta_scopes s on s.id = m.scope_id
-    where m.profile_id = (p9_6_it.current_actor_id())::uuid
-      and m.scope_id = p9_6_it.mta_detainees.scope_id
-      and m.active and s.active
-  )
-);
+using (p9_6_it.can_read_scope(scope_id));
 
 grant select on all tables in schema p9_6_it to authenticated;
 
