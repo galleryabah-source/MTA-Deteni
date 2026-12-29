@@ -91,6 +91,13 @@ async function hasActiveMembership(client: MtaSupabaseReadClient, actorId: MtaAc
     .eq("profile_id", actorId).eq("scope_id", scopeId).eq("active", true).limit(1).maybeSingle());
   return data !== null && data !== undefined;
 }
+
+async function hasActiveScopeAccess(client: MtaSupabaseReadClient, actorId: MtaActorId, scopeId: MtaScopeId): Promise<boolean> {
+  if (!(await hasActiveMembership(client, actorId, scopeId))) return false;
+  const scope = await run(client.from("mta_scopes").select("id")
+    .eq("id", scopeId).eq("active", true).limit(1).maybeSingle());
+  return scope !== null && scope !== undefined;
+}
 function mapProfile(value: unknown): MtaProfileReadModel {
   const row = record(value);
   if (typeof row.active !== "boolean" || typeof row.must_change_password !== "boolean") throw new Error("MTA_READ_ROW_INVALID");
@@ -161,7 +168,7 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
   const scopes: ScopeReadRepository = {
     getActiveScope: async (context) => {
       assertBoundContext(context);
-      if (!(await hasActiveMembership(client, actorId, context.scopeId))) return null;
+      if (!(await hasActiveScopeAccess(client, actorId, context.scopeId))) return null;
       const data = await run(client.from("mta_scopes").select(SCOPE_COLUMNS)
         .eq("id", context.scopeId).eq("active", true).limit(1).maybeSingle());
       return data == null ? null : mapScope(data);
@@ -172,7 +179,7 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
     getById: async (context, detaineeId) => {
       assertBoundContext(context);
       assertUuid(detaineeId, "MTA_DETAINEE_ID_INVALID");
-      if (!(await hasActiveMembership(client, actorId, context.scopeId))) return null;
+      if (!(await hasActiveScopeAccess(client, actorId, context.scopeId))) return null;
       const data = await run(client.from("mta_detainees").select(DETAINEE_COLUMNS)
         .eq("id", detaineeId).eq("scope_id", context.scopeId).limit(1).maybeSingle());
       return data == null ? null : mapDetainee(data);
@@ -181,7 +188,7 @@ export function createMtaSupabaseReadRepositories(options: Readonly<{ client: Mt
       assertBoundContext(query.context);
       assertDetaineePageSize(query.pageSize);
       if (query.after) assertCursor(query.after);
-      if (!(await hasActiveMembership(client, actorId, query.context.scopeId))) {
+      if (!(await hasActiveScopeAccess(client, actorId, query.context.scopeId))) {
         return { items: [], nextCursor: null, hasMore: false };
       }
       let request = client.from("mta_detainees").select(DETAINEE_COLUMNS)
