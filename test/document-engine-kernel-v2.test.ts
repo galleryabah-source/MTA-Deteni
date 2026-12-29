@@ -6,7 +6,7 @@ import type { ActorContext } from "../src/domain/shared/contracts.js";
 const actor: ActorContext = { actorId:"actor-a",role:"EDITOR",domain:"KAMTIB",scope:{officeId:"office-a"},correlationId:"corr-a",idempotencyKey:"idem-001" };
 const initial: DocumentKernelRecord = { id:"doc-1",documentType:"DAILY_GUARD_REPORT",aggregateId:"report-1",scope:{officeId:"office-a"},state:"DRAFT",revision:0,templateId:"DGRT",templateVersion:"1.0",templateSha256:"a".repeat(64),sourceSnapshotHash:"b".repeat(64),artifactSha256:null,artifactObjectId:null,generatedBy:null,approvedBy:null,finalizedAt:null,updatedAt:"2026-12-30T00:00:00.000Z" };
 
-function fixture(seed: DocumentKernelRecord = initial, verifyPrivateArtifact = true) {
+function fixture(seed: DocumentKernelRecord = initial, verifyPrivateArtifact = true, authorized = true) {
   let document: DocumentKernelRecord | null = seed;
   const idempotency = new Map<string,DocumentIdempotencyRecord>();
   const audits: DocumentKernelEvent[] = [], outbox: DocumentKernelEvent[] = [];
@@ -20,7 +20,7 @@ function fixture(seed: DocumentKernelRecord = initial, verifyPrivateArtifact = t
     enqueueOutbox: async event => { outbox.push(event); },
     nextId: () => `event-${++serial}`,
   };
-  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => true, now: () => "2026-12-30T01:00:00.000Z", validateForGeneration: async () => {}, verifyPrivateArtifact: async () => verifyPrivateArtifact });
+  const kernel = new DocumentEngineKernel({ transaction: async work => { transactionCount++; return work(tx); }, authorize: async () => authorized, now: () => "2026-12-30T01:00:00.000Z", validateForGeneration: async () => {}, verifyPrivateArtifact: async () => verifyPrivateArtifact });
   return { kernel, get document(){return document;}, audits, outbox, get transactionCount(){return transactionCount;} };
 }
 const command = (type:"VALIDATE"|"GENERATE"|"SUBMIT_REVIEW"|"APPROVE"|"FINALIZE",expectedRevision:number,payload:Readonly<Record<string,unknown>>={}) => ({commandId:`cmd-${type}`,documentId:"doc-1",type,expectedRevision,payload});
@@ -41,6 +41,13 @@ test("document kernel returns exact idempotent replay without duplicate audit/ou
  const f=fixture(); const cmd=command("VALIDATE",0);
  const first=await f.kernel.execute(actor,cmd), replay=await f.kernel.execute(actor,cmd);
  assert.deepEqual(replay,first); assert.equal(f.audits.length,1); assert.equal(f.outbox.length,1);
+});
+
+test("document kernel re-authorizes exact idempotent replay",async()=>{
+ const f=fixture();
+ await f.kernel.execute(actor,command("VALIDATE",0));
+ const denied = fixture(f.document ?? initial,true,false);
+ await assert.rejects(()=>denied.kernel.execute(actor,command("VALIDATE",0)),{code:"FORBIDDEN_SCOPE"});
 });
 
 test("document kernel rejects idempotency key reuse with changed payload",async()=>{
