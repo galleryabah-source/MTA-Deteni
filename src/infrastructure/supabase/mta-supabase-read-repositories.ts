@@ -15,7 +15,7 @@ import {
   type ReadPage,
   type ScopeReadRepository,
   type StablePageCursor,
-} from "../../application/ports/mta-read-repositories.js";
+} from "../../application/ports/mta-read-repositories.ts";
 
 type SupabaseResult = Readonly<{ data: unknown; error: unknown }>;
 type SupabaseQuery = PromiseLike<SupabaseResult> & Readonly<{
