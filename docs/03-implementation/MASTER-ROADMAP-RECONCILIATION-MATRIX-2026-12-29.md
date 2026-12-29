@@ -395,3 +395,15 @@ A patch-level review of PR #347 identified a scope integrity defect in `authoriz
 - Room POST additionally verifies Block existence, ACTIVE status, and exact scope equality.
 - Generic Block/Room PATCH and DELETE remain denied pending dedicated master-data commands.
 - Exact-head CI is running; certification remains pending.
+
+
+### Backup / restore forensic finding — audit immutability conflict (P0)
+- The restore SQL \`supabase/operations/mta_backup_restore_transaction_v1.sql\` executes \`DELETE FROM public.mta_audit_events\` before re-inserting the backup audit rows.
+- The canonical audit migration \`supabase/migrations/20260923041000_mta_audit_hash_chain_v1.sql\` installs \`mta_audit_immutable_delete\` and \`mta_audit_immutable_update\` triggers. The immutable trigger raises \`AUDIT_IMMUTABLE_HISTORY\` for every UPDATE/DELETE.
+- Therefore, on a database where the canonical audit immutability trigger is active, the restore transaction's audit DELETE is rejected. The transaction rolls back; restore cannot complete as currently authored. This is a source-level incompatibility, not a production execution result.
+- Do not disable or bypass the immutable trigger to make restore work. Restore design must preserve historical audit evidence and define a separate, verifiable recovery epoch / append-only reconciliation strategy.
+- The restore RPC also checks for a prior successful restore in \`mta_audit_events\` before validating the actor's active profile and exact scope membership; authorization must precede replay disclosure.
+- API backup export currently reads eight root tables using unfiltered \`.select("*")\` and no pagination or consistent snapshot. Its role-only OWNER/ADMIN gate does not establish exact active scope membership. The scope count is capped at 1,000 and is not proof that the full dataset was captured.
+- Health and activity records are not among the eight backup roots. Backup/restore completeness is therefore not certified for the full operational domain.
+- The Edge Function appends a second \`BACKUP_RESTORE\` event after the RPC has already appended one inside the restore transaction, creating duplicate restore audit events on successful execution.
+- Status: P0 HOLD. Migration freeze remains active. No restore, production DDL/DML, or production deployment was executed.
