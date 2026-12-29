@@ -84,6 +84,9 @@ jobs:
       - name: TypeScript domain tests
         run: npm run test:unit
 
+      - name: P9.6 typed scoped Supabase read repository tests
+        run: npx tsx --test test/p9.6-read-repository-contract.test.ts test/p9.6-supabase-read-repositories.test.ts
+
       - name: POST-CERT-01 Headcount + Movement Consistency Runtime Verification
         run: npx tsx scripts/mta-post-cert-01-runtime-evidence.ts
 
