@@ -104,6 +104,18 @@ export function documentIdempotencyIdentity(actorId: string, key: string): strin
   return documentSha256({ actorId, key });
 }
 
+function assertDocument(document: DocumentKernelRecord): void {
+  if (!document.id.trim() || !document.aggregateId.trim() || !document.templateId.trim() || !document.templateVersion.trim()) {
+    throw new DomainError("INTEGRITY_FAILURE", "Document identity and template binding are incomplete.");
+  }
+  if (!/^[a-f0-9]{64}$/.test(document.templateSha256) || !/^[a-f0-9]{64}$/.test(document.sourceSnapshotHash)) {
+    throw new DomainError("INTEGRITY_FAILURE", "Document template/source snapshot SHA-256 binding is invalid.");
+  }
+  if (!Number.isSafeInteger(document.revision) || document.revision < 0) {
+    throw new DomainError("INTEGRITY_FAILURE", "Document revision is invalid.");
+  }
+}
+
 function assertCommand(command: DocumentKernelCommand): void {
   if (!command.commandId.trim() || !command.documentId.trim() || !Number.isSafeInteger(command.expectedRevision) || command.expectedRevision < 0) {
     throw new DomainError("VALIDATION_FAILED", "Document command identity and expected revision are required.");
@@ -146,6 +158,7 @@ export class DocumentEngineKernel {
     return this.ports.transaction(async (tx) => {
       const current = await tx.getDocument(command.documentId);
       if (!current) throw new DomainError("VALIDATION_FAILED", "Document does not exist.");
+      assertDocument(current);
       // Re-authorize even exact retries. An idempotency key is not an access token.
       if (!(await this.ports.authorize(actor, current, command.type))) throw new DomainError("FORBIDDEN_SCOPE", "Actor is not authorized for this document command.");
       const replay = await tx.getIdempotency(identity);
