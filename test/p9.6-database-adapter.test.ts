@@ -34,6 +34,43 @@ test("P9.6 health check is non-secret", async () => {
   assert.deepEqual(await adapter.healthCheck(), { ok: true, state: "READY", role: "READ_ONLY" });
 });
 
+test("P9.6 read-only roles reject CTE writes and statement chaining", async () => {
+  const { driver } = makeDriver();
+  const adapter = createP96DatabaseAdapter({ config: { role: "REPORTING", databaseUrl: "postgresql://redacted" }, driver });
+  for (const text of [
+    "with changed as (delete from mta_detainees returning id) select * from changed",
+    "select 1; delete from mta_detainees",
+    "select 1 into temporary table leaked",
+    "select * from mta_detainees for update",
+    "select pg_notify('channel', 'payload')",
+    "select nextval('sensitive_sequence')",
+    "/* comment */ select 1",
+    "select 1 -- chained statement follows",
+  ]) {
+    await assert.rejects(() => adapter.execute({ text, parameters: [] }), /DATABASE_ROLE_WRITE_BLOCKED/);
+  }
+});
+
+test("P9.6 read-only transaction role applies the same query guard", async () => {
+  const { driver, calls } = makeDriver();
+  const adapter = createP96DatabaseAdapter({ config: { role: "READ_ONLY", databaseUrl: "postgresql://redacted" }, driver });
+  const tx = await adapter.beginTransaction("readonly-tx");
+  await assert.rejects(
+    () => tx.execute({ text: "with changed as (delete from mta_rooms returning id) select * from changed", parameters: [] }),
+    /DATABASE_ROLE_WRITE_BLOCKED/,
+  );
+  assert.deepEqual(calls, ["begin:readonly-tx"]);
+  await tx.rollback();
+});
+
+test("P9.6 read-only roles allow a single plain SELECT", async () => {
+  const { calls, driver } = makeDriver();
+  const adapter = createP96DatabaseAdapter({ config: { role: "REPORTING", databaseUrl: "postgresql://redacted" }, driver });
+  const result = await adapter.execute({ text: "select id, status from mta_detainees where id = $1", parameters: ["synthetic-id"] });
+  assert.equal(result.rowCount, 1);
+  assert.equal(calls.length, 1);
+});
+
 test("P9.6 blocks migration and production access", () => {
   const { driver } = makeDriver();
   assert.throws(() => createP96DatabaseAdapter({ config: { role: "MIGRATION", databaseUrl: "postgresql://redacted" }, driver }), /MIGRATION_ROLE_BLOCKED_BY_GOVERNANCE_FREEZE/);
