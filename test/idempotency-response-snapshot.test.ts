@@ -73,4 +73,9 @@ test("response snapshot rejects non-JSON values and cycles", () => {
     () => createIdempotencyResponseSnapshot({ ...input, body: { value: Number.NaN } }),
     /IDEMPOTENCY_RESPONSE_NUMBER_INVALID/,
   );
+  const sparse = new Array(2);
+  assert.throws(
+    () => createIdempotencyResponseSnapshot({ ...input, body: { values: sparse } }),
+    /IDEMPOTENCY_RESPONSE_VALUE_UNSUPPORTED/,
+  );
 });
