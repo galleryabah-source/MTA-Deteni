@@ -15,6 +15,7 @@ const ACTOR_INACTIVE = "99999999-9999-4999-8999-999999999999";
 const SCOPE_A = "22222222-2222-4222-8222-222222222222";
 const SCOPE_B = "55555555-5555-4555-8555-555555555555";
 const SCOPE_INACTIVE = "77777777-7777-4777-8777-777777777777";
+const SCOPE_C = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DETAIN_A1 = "33333333-3333-4333-8333-333333333333";
 const DETAIN_A2 = "33333333-3333-4333-8333-333333333334";
 const DETAIN_B1 = "66666666-6666-4666-8666-666666666666";
@@ -119,13 +120,16 @@ test("P9.6.6 actor A reads only its own active profile and membership", { skip: 
   assert.deepEqual(memberships.map((x) => x.scopeId).sort(), [SCOPE_A, SCOPE_INACTIVE].sort());
 });
 
-test("P9.6.6 inactive actor cannot read profile or enumerate memberships", { skip: !integrationEnabled }, async () => {
+test("P9.6.6 inactive actor cannot read profile, memberships, or detainees through direct PostgREST", { skip: !integrationEnabled }, async () => {
   const inactive = repositories(ACTOR_INACTIVE);
   assert.equal(await inactive.identity.getCurrentProfile(), null);
   assert.deepEqual(await inactive.identity.listActiveMemberships(), []);
   const direct = new PostgrestReadClient(ACTOR_INACTIVE);
   const memberships = await direct.from("mta_profile_scopes").select("scope_id");
   assert.deepEqual(memberships.data, [], "database RLS must suppress memberships for an inactive profile");
+  const detainees = await direct.from("mta_detainees").select("id,nid,scope_id")
+    .eq("scope_id", SCOPE_C);
+  assert.deepEqual(detainees.data, [], "database RLS must suppress detainees even when an inactive actor has an active membership and scope");
 });
 
 test("P9.6.6 scope repository returns only active scopes in the actor membership set", { skip: !integrationEnabled }, async () => {
@@ -188,11 +192,13 @@ test("P9.6.6 keyset pagination remains stable when created_at values are equal",
   assert.notEqual(first.items[0]?.id, second.items[0]?.id);
 });
 
-test("P9.6.6 inactive scope is not readable", { skip: !integrationEnabled }, async () => {
+test("P9.6.6 inactive scope is denied rather than represented as an empty page", { skip: !integrationEnabled }, async () => {
   const repoA = repositories(ACTOR_A);
-  const result = await repoA.detainees.listPage({
-    context: { actorId: ACTOR_A as never, scopeId: SCOPE_INACTIVE as never },
-    pageSize: 10,
-  });
-  assert.deepEqual(result, { items: [], nextCursor: null, hasMore: false });
+  await assert.rejects(
+    () => repoA.detainees.listPage({
+      context: { actorId: ACTOR_A as never, scopeId: SCOPE_INACTIVE as never },
+      pageSize: 10,
+    }),
+    /MTA_READ_SCOPE_ACCESS_DENIED/,
+  );
 });
